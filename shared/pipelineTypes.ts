@@ -1,0 +1,128 @@
+/** Data shapes shared by the backend (producer) and frontend (editor/viewer). Times are recording ms. */
+
+export type ActivityKind = "page" | "click" | "input";
+
+export interface Activity {
+  id: string;
+  t: number;
+  kind: ActivityKind;
+  /** What was clicked or typed into, or the page name for `page`. */
+  label: string;
+  /** Page the user was on when this happened. */
+  page: string;
+  uncertain: boolean;
+}
+
+export type StepKind = "fill" | "click" | "page";
+
+export interface Step {
+  id: string;
+  t: number;
+  endT: number;
+  kind: StepKind;
+  /** Short title, also used as the on-screen step subtitle. */
+  title: string;
+  page: string;
+  /** Fields typed into (fill steps). */
+  fields: string[];
+  /** Control clicked (click steps). */
+  target: string;
+  /** Page that opened as a result (click/page steps). */
+  destination: string;
+  activityIds: string[];
+  uncertain: boolean;
+}
+
+export interface FrameText {
+  t: number;
+  heading: string;
+  texts: string[];
+}
+
+export interface Analysis {
+  createdAt: string;
+  updatedAt: string;
+  durationMs: number;
+  frames: FrameText[];
+  activities: Activity[];
+  steps: Step[];
+}
+
+export type SegmentKind = "intro" | "step" | "outro";
+
+export interface ScriptSegment {
+  id: string;
+  kind: SegmentKind;
+  stepId: string | null;
+  t: number;
+  subtitle: string;
+  narration: string;
+}
+
+export interface Script {
+  createdAt: string;
+  updatedAt: string;
+  provider: string;
+  /** `Analysis.updatedAt` this script was written from. */
+  analysisUpdatedAt: string;
+  approved: boolean;
+  approvedAt: string | null;
+  segments: ScriptSegment[];
+}
+
+export interface VoiceOption {
+  id: string;
+  label: string;
+  gender: "female" | "male";
+  accent: "American" | "British";
+}
+
+export const VOICES: VoiceOption[] = [
+  { id: "af_heart", label: "Heart", gender: "female", accent: "American" },
+  { id: "af_bella", label: "Bella", gender: "female", accent: "American" },
+  { id: "bf_emma", label: "Emma", gender: "female", accent: "British" },
+  { id: "am_michael", label: "Michael", gender: "male", accent: "American" },
+  { id: "am_fenrir", label: "Fenrir", gender: "male", accent: "American" },
+  { id: "bm_george", label: "George", gender: "male", accent: "British" },
+];
+
+export const VOICE_SPEEDS = [0.9, 1, 1.1] as const;
+
+export interface VoiceSegmentState {
+  id: string;
+  hasAudio: boolean;
+  stale: boolean;
+  durationMs: number;
+}
+
+export interface VoiceState {
+  voice: string | null;
+  speed: number;
+  segments: VoiceSegmentState[];
+  complete: boolean;
+}
+
+export type JobKind = "script" | "video" | "analyse" | "voice" | "render";
+
+export const DEFAULT_VOICE = "af_heart";
+
+/** `full` re-analyses the recording first; `rewrite` writes a new script from the saved steps. */
+export type ScriptMode = "full" | "rewrite";
+
+export interface Job {
+  kind: JobKind;
+  progress: number;
+  message: string;
+  startedAt: string;
+}
+
+export interface Stage {
+  hasRecording: boolean;
+  hasAnalysis: boolean;
+  hasScript: boolean;
+  scriptApproved: boolean;
+  scriptOutdated: boolean;
+  voiceComplete: boolean;
+  hasFinal: boolean;
+  finalOutdated: boolean;
+}

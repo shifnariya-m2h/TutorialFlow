@@ -1,0 +1,182 @@
+import type {
+  Analysis,
+  ClickEvent,
+  RecorderStatus,
+  Script,
+  ScriptMode,
+  ScriptSegment,
+  Settings,
+  Step,
+  Tutorial,
+  VoiceOption,
+  VoiceState,
+} from "../types";
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, init);
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`;
+    try {
+      const body = (await response.json()) as { error?: string };
+      if (body.error) message = body.error;
+    } catch {
+      // Keep the default message.
+    }
+    throw new ApiError(response.status, message);
+  }
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+function postJson<T>(url: string, body?: unknown) {
+  return request<T>(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body ?? {}),
+  });
+}
+
+function putJson<T>(url: string, body: unknown) {
+  return request<T>(url, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Resolves to null on 404 (artifact not created yet). */
+async function optional<T>(promise: Promise<T>) {
+  try {
+    return await promise;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
+export function listTutorials() {
+  return request<Tutorial[]>("/api/tutorials");
+}
+
+export function getTutorial(id: string) {
+  return request<Tutorial>(`/api/tutorials/${id}`);
+}
+
+export function createTutorial(name?: string) {
+  return postJson<Tutorial>("/api/tutorials", { name });
+}
+
+export function renameTutorial(id: string, name: string) {
+  return request<Tutorial>(`/api/tutorials/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function deleteTutorial(id: string) {
+  return request<void>(`/api/tutorials/${id}`, { method: "DELETE" });
+}
+
+export function recordingUrl(tutorial: Pick<Tutorial, "id" | "updatedAt">) {
+  return `/api/tutorials/${tutorial.id}/recording?v=${encodeURIComponent(tutorial.updatedAt)}`;
+}
+
+export function prepareCursorVideo(id: string) {
+  return postJson<{ ready: boolean }>(`/api/tutorials/${id}/cursor-video`);
+}
+
+export function cursorVideoUrl(id: string) {
+  return `/api/tutorials/${id}/cursor-video?v=${Date.now()}`;
+}
+
+export function getClicks(id: string) {
+  return request<ClickEvent[]>(`/api/tutorials/${id}/clicks`);
+}
+
+export function getSettings() {
+  return request<Settings>("/api/settings");
+}
+
+export function getRecorderStatus() {
+  return request<RecorderStatus>("/api/recorder/status");
+}
+
+export function openRecorderSite(url: string) {
+  return postJson<RecorderStatus>("/api/recorder/open", { url });
+}
+
+export function startRecording(tutorialId: string) {
+  return postJson<RecorderStatus>("/api/recorder/start", { tutorialId });
+}
+
+export function pauseRecording() {
+  return postJson<RecorderStatus>("/api/recorder/pause");
+}
+
+export function resumeRecording() {
+  return postJson<RecorderStatus>("/api/recorder/resume");
+}
+
+export function stopRecording() {
+  return postJson<Tutorial>("/api/recorder/stop");
+}
+
+// ---- Generate Script, then Create Video ----
+
+export function prepareScript(id: string, mode: ScriptMode) {
+  return postJson<Tutorial>(`/api/tutorials/${id}/prepare-script`, { mode });
+}
+
+export function createVideo(id: string, voice: string, speed: number) {
+  return postJson<Tutorial>(`/api/tutorials/${id}/create-video`, { voice, speed });
+}
+
+// ---- Analysis ----
+
+export function getAnalysis(id: string) {
+  return optional(request<Analysis>(`/api/tutorials/${id}/analysis`));
+}
+
+export function saveSteps(id: string, steps: Pick<Step, "id" | "title" | "uncertain">[]) {
+  return putJson<Analysis>(`/api/tutorials/${id}/analysis/steps`, { steps });
+}
+
+// ---- Script ----
+
+export function getScript(id: string) {
+  return optional(request<Script>(`/api/tutorials/${id}/script`));
+}
+
+export function saveScript(id: string, segments: Pick<ScriptSegment, "id" | "subtitle" | "narration">[]) {
+  return putJson<Script>(`/api/tutorials/${id}/script`, { segments });
+}
+
+// ---- Voice ----
+
+export function getVoices() {
+  return request<{ voices: VoiceOption[]; speeds: number[]; scriptProvider: string }>("/api/voices");
+}
+
+export function voicePreviewUrl(voice: string) {
+  return `/api/voices/${voice}/preview`;
+}
+
+export function getVoiceState(id: string) {
+  return request<VoiceState>(`/api/tutorials/${id}/voice`);
+}
+
+// ---- Final video ----
+
+export function finalVideoUrl(tutorial: Pick<Tutorial, "id" | "updatedAt">, download = false) {
+  return `/api/tutorials/${tutorial.id}/final?v=${encodeURIComponent(tutorial.updatedAt)}${download ? "&download=1" : ""}`;
+}

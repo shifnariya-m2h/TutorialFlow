@@ -1,0 +1,109 @@
+# Agent guide — AutoTuto
+
+Read this file first. Then read `docs/DECISIONS.md` and `docs/PHASES.md`.
+
+## What this repo is
+
+**AutoTuto** is a standalone local web app for any website. It records one task in a dedicated Chrome window, analyses the recording locally, writes an English script for the user to edit, generates a Kokoro voice, and exports an MP4 with a smooth synthetic cursor, step subtitles and narration. OfficeKit (`http://localhost:5173`) is the site we test with, not a dependency.
+
+Workflow on one page (`frontend/src/pages/TutorialPage.tsx`), all in `services/pipelineTasks.ts`:
+
+1. **Record** (Recording page).
+2. **Generate Script** (`POST /api/tutorials/:id/prepare-script`, `mode: "full" | "rewrite"`): analyses the recording if needed, then writes the script. Status ends at `script_ready`. No voice or video yet.
+3. **Edit the script** (and optionally steps, name, voice; default voice Heart / `af_heart`). **Rewrite Script** writes new lines from saved steps; **Start Over** re-analyses.
+4. **Create Video** (`POST /api/tutorials/:id/create-video`): approves the saved script, records the voice and renders. Blocked while script edits are unsaved or the script is older than the steps. Later it shows as **Update Video** and only redoes changed lines.
+
+The How it works page (`pages/HowItWorksPage.tsx`) explains this flow to users; keep it in sync when the flow changes.
+
+The site to record is entered as a URL in the app and can change. Do not move this project onto port 5173.
+
+## Current phase
+
+Phases 1–5 are built. **Phase 6 — testing and refinement** is next (see `docs/PHASES.md`).
+
+## Ports
+
+| App | URL |
+| --- | --- |
+| Tutorial frontend | http://localhost:5174 |
+| Tutorial backend | http://localhost:3001 |
+| Recorder Chrome (DevTools) | 127.0.0.1:9333 |
+| OfficeKit (test site to record) | http://localhost:5173 |
+
+## Pipeline
+
+1. **Record** (`services/browserRecorder.ts`): Chrome via `puppeteer-core`, CDP screencast (no OS cursor), injected `pointerdown` listener (position, control label, control kind, path) and main-frame navigation (URL path, title). Output: `original.mp4`, `clicks.json`, `navigation.json`. A new take deletes everything derived from the old one.
+2. **Analyse** (`services/analysis/`): screen-change detection on small grayscale frames, OCR (tesseract.js, 2× upscale) on settled frames and before unlabelled clicks, then `activityBuilder.ts` turns clicks + navigation into activities and steps. Page names come from URL paths, not OCR (too noisy, and headings contain personal names). Output: `analysis.json`. User can rename, confirm or remove steps.
+3. **Script** (`services/scriptWriter.ts`, `services/ai/`): provider gets step text only (`ScriptRequest`). `mockProvider` (offline templates) unless `GEMINI_API_KEY` is set, then `geminiProvider` (text-only JSON). Output: `script.json` (intro, one segment per step, outro). Editing clears approval.
+4. **Voice** (`services/voice.ts`, `services/tts.ts`): kokoro-js in Node, one WAV per segment in `audio/`. Each clip stores a hash of voice + speed + text, so only changed segments are regenerated. Requires an approved script.
+5. **Render** (`services/render/`): `syncPlan.ts` places narration; when narration would overlap the next action, the video holds a frame (FFmpeg `loop`) before that action. Clicks are shifted to output time so the cursor keeps gliding. `videoComposer.ts` does holds, `drawtext` subtitles, cursor sprites (`sendcmd` + `overlay`) and the narration track. Output: `final.mp4`.
+
+The per-stage endpoints (`/analyse`, `/script/*`, `/voice`, `/render`) still exist for scripts and tests; the UI uses `/prepare-script`, `/create-video` and the step/script save endpoints.
+
+JSON artifacts are written to a temp file and moved into place with `services/files.ts` `replaceFile`, which retries when Windows briefly locks the target (EPERM).
+
+Long tasks (script, video, analyse, voice, render) run in the background via `services/jobs.ts`. Progress is in memory and returned as `tutorial.job`. A failed task sets status `failed` with a message and keeps earlier artifacts so the user can retry. Tasks interrupted by a server restart are marked failed at startup.
+
+## Layout
+
+```
+frontend/          React + Vite UI
+backend/           Express API, recorder, analysis, TTS, FFmpeg
+backend/data/      Tutorials, models, settings, recorder Chrome profile (gitignored)
+backend/scripts/   Smoke/e2e tests and one-off checks
+shared/            Code and types used by both sides (cursor motion/shape, pipeline types)
+docs/              PRD, architecture, decisions, phases
+```
+
+Per tutorial (`backend/data/tutorials/<id>/`): `tutorial.json`, `original.mp4`, `clicks.json`, `navigation.json`, `analysis.json`, `script.json`, `voice.json`, `audio/*.wav`, `final.mp4`, optional `cursor.mp4`.
+
+## Rules
+
+- Keep API keys on the backend only (`backend/.env`, see `.env.example`).
+- Never overwrite or delete `original.mp4` when generating outputs.
+- Do not send image frames or OCR dumps to Gemini. Only `ScriptRequest` (step text) goes out.
+- Do not capture typed values. Password fields are labelled "Password" only.
+- TTS: `kokoro-js` in Node works. If it ever stops working, use Python 3.11 or 3.12 with Kokoro. Do not use Python 3.13+.
+- Do not add auth, cloud storage, a Chrome extension, or multi-module recording.
+- Nothing runs after recording until the user clicks Generate Script. Voice and video are only made when the user clicks Create Video; that click approves the saved script.
+- Keep the product generic (AutoTuto). No OfficeKit-specific wording in the UI or generated scripts.
+
+## Commands
+
+```
+npm run install:all
+npm run dev:backend
+npm run dev:frontend
+```
+
+From `backend/` with the backend (and OfficeKit) running:
+
+```
+node scripts/smoke-recorder.mjs         # recorder only
+node scripts/e2e-pipeline.mjs           # login → TalentHub → Candidates, then the whole pipeline
+npx tsx scripts/run-analysis.ts <id>    # analysis only, prints frames/activities/steps
+```
+
+## Where to change things
+
+| Task | Location |
+| --- | --- |
+| UI pages | `frontend/src/pages/` (`TutorialPage.tsx` = the workflow, `HowItWorksPage.tsx` = user guide) |
+| Brand / header | `frontend/src/components/Layout.tsx`, `frontend/index.html` |
+| Step / script / voice editors | `frontend/src/components/editors/` |
+| Progress bar | `frontend/src/components/JobProgress.tsx` |
+| Generate Script / Create Video tasks | `backend/src/services/pipelineTasks.ts` |
+| Tutorial polling while a task runs | `frontend/src/hooks/useTutorial.ts` |
+| API client | `frontend/src/lib/api.ts` |
+| Shared data shapes, voice list | `shared/pipelineTypes.ts` |
+| Cursor motion / look | `shared/cursorPath.ts`, `shared/cursorShape.ts` |
+| HTTP routes | `backend/src/routes/` (`pipeline.ts` = analyse/script/voice/render) |
+| Chrome recorder, click + navigation capture | `backend/src/services/browserRecorder.ts` |
+| Scene detection, OCR, steps | `backend/src/services/analysis/` |
+| Script wording (offline) / Gemini prompt | `backend/src/services/ai/mockProvider.ts`, `geminiProvider.ts` |
+| Voice generation | `backend/src/services/voice.ts`, `tts.ts` |
+| Narration timing, holds, subtitles | `backend/src/services/render/syncPlan.ts` |
+| FFmpeg filter graph | `backend/src/services/render/videoComposer.ts` |
+| Background tasks | `backend/src/services/jobs.ts` |
+| Artifact files, stage summary | `backend/src/services/artifacts.ts` |
+| Tutorial metadata storage | `backend/src/services/storage.ts` |

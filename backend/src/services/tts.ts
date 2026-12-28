@@ -1,0 +1,106 @@
+import { env } from "@huggingface/transformers";
+import { KokoroTTS } from "kokoro-js";
+import path from "node:path";
+import { config } from "../config.js";
+
+const MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
+const SENTENCE_GAP_MS = 180;
+const MAX_CHUNK_CHARS = 350;
+
+let model: Promise<KokoroTTS> | null = null;
+let queue: Promise<unknown> = Promise.resolve();
+
+function loadModel() {
+  if (!model) {
+    env.cacheDir = path.join(config.dataDir, "models");
+    model = KokoroTTS.from_pretrained(MODEL_ID, { dtype: "q8", device: "cpu" }).catch((err: unknown) => {
+      model = null;
+      throw new Error(`Could not load the Kokoro voice model. ${err instanceof Error ? err.message : ""}`.trim());
+    });
+  }
+  return model;
+}
+
+function splitSentences(text: string) {
+  const sentences = text.replace(/\s+/g, " ").trim().match(/[^.!?]+[.!?]*\s*/g) ?? [];
+  const chunks: string[] = [];
+  for (const sentence of sentences.map((s) => s.trim()).filter(Boolean)) {
+    const last = chunks[chunks.length - 1];
+    if (last && last.length + sentence.length < MAX_CHUNK_CHARS / 2) chunks[chunks.length - 1] = `${last} ${sentence}`;
+    else chunks.push(sentence);
+  }
+  return chunks;
+}
+
+export interface SpeechAudio {
+  samples: Float32Array;
+  sampleRate: number;
+}
+
+/** Generates speech for one narration segment. Calls are serialised (one CPU model). */
+export function synthesize(text: string, voice: string, speed: number): Promise<SpeechAudio> {
+  const run = async () => {
+    const tts = await loadModel();
+    const parts: Float32Array[] = [];
+    let sampleRate = 24000;
+    for (const chunk of splitSentences(text)) {
+      const audio = await tts.generate(chunk, { voice: voice as never, speed });
+      sampleRate = audio.sampling_rate;
+      parts.push(audio.audio);
+    }
+    const gap = Math.round((SENTENCE_GAP_MS / 1000) * sampleRate);
+    const total = parts.reduce((sum, part) => sum + part.length, 0) + gap * Math.max(0, parts.length - 1);
+    const samples = new Float32Array(total);
+    let offset = 0;
+    parts.forEach((part, i) => {
+      samples.set(part, offset);
+      offset += part.length + (i < parts.length - 1 ? gap : 0);
+    });
+    return { samples, sampleRate };
+  };
+  const result = queue.then(run, run);
+  queue = result.catch(() => undefined);
+  return result;
+}
+
+/** 16-bit PCM mono WAV. */
+export function encodeWav(samples: Float32Array | Int16Array, sampleRate: number) {
+  const buffer = Buffer.alloc(44 + samples.length * 2);
+  buffer.write("RIFF", 0);
+  buffer.writeUInt32LE(36 + samples.length * 2, 4);
+  buffer.write("WAVEfmt ", 8);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(sampleRate, 24);
+  buffer.writeUInt32LE(sampleRate * 2, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write("data", 36);
+  buffer.writeUInt32LE(samples.length * 2, 40);
+  for (let i = 0; i < samples.length; i++) {
+    const value =
+      samples instanceof Int16Array ? samples[i] : Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767);
+    buffer.writeInt16LE(value, 44 + i * 2);
+  }
+  return buffer;
+}
+
+/** Reads WAVs written by `encodeWav`. */
+export function decodeWav(buffer: Buffer) {
+  let offset = 12;
+  let sampleRate = 24000;
+  while (offset + 8 <= buffer.length) {
+    const id = buffer.toString("ascii", offset, offset + 4);
+    const size = buffer.readUInt32LE(offset + 4);
+    if (id === "fmt ") sampleRate = buffer.readUInt32LE(offset + 12);
+    if (id === "data") {
+      const data = buffer.subarray(offset + 8, offset + 8 + size);
+      const samples = new Int16Array(data.length / 2);
+      for (let i = 0; i < samples.length; i++) samples[i] = data.readInt16LE(i * 2);
+      return { samples, sampleRate };
+    }
+    offset += 8 + size + (size % 2);
+  }
+  throw new Error("Invalid WAV file.");
+}

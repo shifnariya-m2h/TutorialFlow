@@ -1,0 +1,263 @@
+import { Router } from "express";
+import { DEFAULT_VOICE, type Script, type ScriptMode, type Step } from "../../../shared/pipelineTypes.js";
+import { runAnalysis } from "../services/analysis/index.js";
+import {
+  audioPath,
+  finalVideoPath,
+  readAnalysis,
+  readScript,
+  readVoiceTrack,
+  voiceState,
+  writeAnalysis,
+  writeScript,
+} from "../services/artifacts.js";
+import { jobFor, startJob } from "../services/jobs.js";
+import { renderFinalVideo } from "../services/render/finalRenderer.js";
+import { createVideo, prepareScript } from "../services/pipelineTasks.js";
+import { approveScript, generateScript } from "../services/scriptWriter.js";
+import { updateTutorial } from "../services/storage.js";
+import { assertVoice, generateVoice, regenerateSegment } from "../services/voice.js";
+import { handle, HttpError, sendMedia } from "./http.js";
+import { requireTutorial, tutorialView } from "./tutorials.js";
+
+/** Prepare script (analyse + write) and create video (voice + render), plus per-stage routes. Mounted under /api/tutorials. */
+export const pipelineRouter = Router();
+
+// ---- Two buttons: Generate Script, then Create Video ----------------------
+
+pipelineRouter.post(
+  "/:id/prepare-script",
+  handle(async (req, res) => {
+    const tutorial = await requireIdle(req.params.id);
+    const mode: ScriptMode = req.body?.mode === "rewrite" ? "rewrite" : "full";
+    const analyses = mode === "full" || !(await readAnalysis(tutorial.id));
+    await startJob(tutorial.id, "script", analyses ? "analysing" : "processing", async (report) => {
+      await prepareScript(tutorial.id, mode, report);
+      return "script_ready";
+    });
+    res.status(202).json(await tutorialView(await requireTutorial(tutorial.id)));
+  }),
+);
+
+pipelineRouter.post(
+  "/:id/create-video",
+  handle(async (req, res) => {
+    const tutorial = await requireIdle(req.params.id);
+    const [analysis, script, track] = await Promise.all([
+      readAnalysis(tutorial.id),
+      readScript(tutorial.id),
+      readVoiceTrack(tutorial.id),
+    ]);
+    if (!script) throw new HttpError(400, "Generate the script first.");
+    if (script.analysisUpdatedAt !== analysis?.updatedAt) {
+      throw new HttpError(400, "The steps changed after the script was written. Generate the script again first.");
+    }
+    if (!script.segments.some((segment) => segment.narration.trim())) throw new HttpError(400, "The script has no narration.");
+    const voice = String(req.body?.voice || track?.voice || DEFAULT_VOICE);
+    const speed = Number(req.body?.speed ?? track?.speed ?? 1);
+    assertVoice(voice, speed);
+    await startJob(tutorial.id, "video", "processing", async (report) => {
+      await createVideo(tutorial.id, voice, speed, report);
+      return "completed";
+    });
+    res.status(202).json(await tutorialView(await requireTutorial(tutorial.id)));
+  }),
+);
+
+async function requireIdle(id: string) {
+  const tutorial = await requireTutorial(id);
+  if (jobFor(id)) throw new HttpError(409, "Another task is running for this tutorial. Please wait.");
+  if (!tutorial.recordingFile) throw new HttpError(400, "Record the tutorial first.");
+  return tutorial;
+}
+
+const text = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
+
+// ---- Analysis -------------------------------------------------------------
+
+pipelineRouter.post(
+  "/:id/analyse",
+  handle(async (req, res) => {
+    const tutorial = await requireIdle(req.params.id);
+    await startJob(tutorial.id, "analyse", "analysing", async (report) => {
+      await runAnalysis(tutorial.id, report);
+      return "analysed";
+    });
+    res.status(202).json(await tutorialView((await requireTutorial(tutorial.id))));
+  }),
+);
+
+pipelineRouter.get(
+  "/:id/analysis",
+  handle(async (req, res) => {
+    await requireTutorial(req.params.id);
+    const analysis = await readAnalysis(req.params.id);
+    if (!analysis) throw new HttpError(404, "This video has not been analysed yet.");
+    res.json(analysis);
+  }),
+);
+
+/** Saves reviewed steps: edited titles, resolved "uncertain" flags, removed steps. */
+pipelineRouter.put(
+  "/:id/analysis/steps",
+  handle(async (req, res) => {
+    const tutorial = await requireIdle(req.params.id);
+    const analysis = await readAnalysis(tutorial.id);
+    if (!analysis) throw new HttpError(404, "This video has not been analysed yet.");
+    const edits = Array.isArray(req.body?.steps) ? (req.body.steps as Partial<Step>[]) : null;
+    if (!edits) throw new HttpError(400, "steps must be a list");
+
+    const byId = new Map(analysis.steps.map((step) => [step.id, step]));
+    const kept = analysis.steps.filter((step) => edits.some((edit) => edit.id === step.id));
+    const steps = kept.map((step, i) => {
+      const edit = edits.find((candidate) => candidate.id === step.id)!;
+      return {
+        ...byId.get(step.id)!,
+        title: text(edit.title, 120) || step.title,
+        uncertain: Boolean(edit.uncertain),
+        endT: kept[i + 1]?.t ?? analysis.durationMs,
+      };
+    });
+    const saved = { ...analysis, steps, updatedAt: new Date().toISOString() };
+    await writeAnalysis(tutorial.id, saved);
+    await updateTutorial(tutorial.id, { status: "analysed", error: null });
+    res.json(saved);
+  }),
+);
+
+// ---- Script ---------------------------------------------------------------
+
+pipelineRouter.post(
+  "/:id/script/generate",
+  handle(async (req, res) => {
+    const tutorial = await requireIdle(req.params.id);
+    try {
+      const script = await generateScript(tutorial.id);
+      await updateTutorial(tutorial.id, { status: "script_ready", error: null });
+      res.json(script);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      await updateTutorial(tutorial.id, { error: `Script generation failed: ${message}` });
+      throw err;
+    }
+  }),
+);
+
+pipelineRouter.get(
+  "/:id/script",
+  handle(async (req, res) => {
+    await requireTutorial(req.params.id);
+    const script = await readScript(req.params.id);
+    if (!script) throw new HttpError(404, "No script has been generated yet.");
+    res.json(script);
+  }),
+);
+
+/** Saves edited subtitles/narration. Omitted segments are removed. Editing clears approval. */
+pipelineRouter.put(
+  "/:id/script",
+  handle(async (req, res) => {
+    const tutorial = await requireIdle(req.params.id);
+    const script = await readScript(tutorial.id);
+    if (!script) throw new HttpError(404, "No script has been generated yet.");
+    const edits = Array.isArray(req.body?.segments) ? (req.body.segments as Partial<Script["segments"][number]>[]) : null;
+    if (!edits) throw new HttpError(400, "segments must be a list");
+
+    const segments = script.segments
+      .filter((segment) => edits.some((edit) => edit.id === segment.id))
+      .map((segment) => {
+        const edit = edits.find((candidate) => candidate.id === segment.id)!;
+        return { ...segment, subtitle: text(edit.subtitle, 120), narration: text(edit.narration, 1200) };
+      });
+    const saved: Script = { ...script, segments, approved: false, approvedAt: null, updatedAt: new Date().toISOString() };
+    await writeScript(tutorial.id, saved);
+    await updateTutorial(tutorial.id, { status: "script_ready", error: null });
+    res.json(saved);
+  }),
+);
+
+pipelineRouter.post(
+  "/:id/script/approve",
+  handle(async (req, res) => {
+    const tutorial = await requireIdle(req.params.id);
+    const saved = await approveScript(tutorial.id);
+    await updateTutorial(tutorial.id, { status: "script_approved", error: null });
+    res.json(saved);
+  }),
+);
+
+// ---- Voice ----------------------------------------------------------------
+
+pipelineRouter.get(
+  "/:id/voice",
+  handle(async (req, res) => {
+    await requireTutorial(req.params.id);
+    const [script, track] = await Promise.all([readScript(req.params.id), readVoiceTrack(req.params.id)]);
+    res.json(voiceState(script, track));
+  }),
+);
+
+pipelineRouter.post(
+  "/:id/voice",
+  handle(async (req, res) => {
+    const tutorial = await requireIdle(req.params.id);
+    const voice = String(req.body?.voice ?? "");
+    const speed = Number(req.body?.speed ?? 1);
+    assertVoice(voice, speed);
+    const script = await readScript(tutorial.id);
+    if (!script?.approved) throw new HttpError(400, "Approve the script before generating voice.");
+    await startJob(tutorial.id, "voice", "processing", async (report) => {
+      await generateVoice(tutorial.id, voice, speed, report);
+      return "voice_generated";
+    });
+    res.status(202).json(await tutorialView(await requireTutorial(tutorial.id)));
+  }),
+);
+
+pipelineRouter.post(
+  "/:id/voice/segments/:segmentId",
+  handle(async (req, res) => {
+    const tutorial = await requireIdle(req.params.id);
+    await regenerateSegment(tutorial.id, req.params.segmentId);
+    const state = voiceState(await readScript(tutorial.id), await readVoiceTrack(tutorial.id));
+    if (state.complete) await updateTutorial(tutorial.id, { status: "voice_generated", error: null });
+    res.json(state);
+  }),
+);
+
+pipelineRouter.get(
+  "/:id/voice/segments/:segmentId/audio",
+  handle(async (req, res) => {
+    await requireTutorial(req.params.id);
+    const track = await readVoiceTrack(req.params.id);
+    const audio = track?.segments[req.params.segmentId];
+    if (!audio) throw new HttpError(404, "No audio for this segment yet.");
+    sendMedia(req, res, audioPath(req.params.id, audio.file));
+  }),
+);
+
+// ---- Final video ----------------------------------------------------------
+
+pipelineRouter.post(
+  "/:id/render",
+  handle(async (req, res) => {
+    const tutorial = await requireIdle(req.params.id);
+    const [script, track] = await Promise.all([readScript(tutorial.id), readVoiceTrack(tutorial.id)]);
+    if (!script?.approved) throw new HttpError(400, "Approve the script first.");
+    if (!voiceState(script, track).complete) throw new HttpError(400, "Generate the voice for every segment first.");
+    await startJob(tutorial.id, "render", "processing", async (report) => {
+      await renderFinalVideo(tutorial.id, report);
+      return "completed";
+    });
+    res.status(202).json(await tutorialView(await requireTutorial(tutorial.id)));
+  }),
+);
+
+pipelineRouter.get(
+  "/:id/final",
+  handle(async (req, res) => {
+    const tutorial = await requireTutorial(req.params.id);
+    const name = `${tutorial.name.replace(/[^\w\- ]+/g, "").trim() || "tutorial"}.mp4`;
+    sendMedia(req, res, finalVideoPath(tutorial.id), req.query.download ? name : undefined);
+  }),
+);

@@ -1,0 +1,102 @@
+import type { Script, ScriptSegment, Step } from "../../../shared/pipelineTypes.js";
+import { getScriptProvider, mockProvider, type ScriptDraft } from "./ai/index.js";
+import { readAnalysis, readScript, writeScript } from "./artifacts.js";
+import { readTutorial } from "./storage.js";
+
+const VERBS =
+  /^(open|create|add|edit|update|delete|remove|apply|submit|view|find|search|approve|reject|manage|set|sign|log|change|use|request|upload|download|export|import|assign|check|navigate|go|access|book|schedule|review)\b/i;
+const DEFAULT_NAME = /^Tutorial \d/;
+
+function lowerFirst(text: string) {
+  return text ? text[0].toLowerCase() + text.slice(1) : text;
+}
+
+function upperFirst(text: string) {
+  return text ? text[0].toUpperCase() + text.slice(1) : text;
+}
+
+/** "Open TalentHub Candidates (draft)" -> "open TalentHub Candidates". */
+export function tutorialGoal(name: string, steps: Step[]) {
+  const cleaned = name.replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+  if (cleaned && !DEFAULT_NAME.test(cleaned)) {
+    return VERBS.test(cleaned) ? lowerFirst(cleaned) : `work with ${cleaned}`;
+  }
+  const last = [...steps].reverse().find((step) => step.destination || step.target);
+  const place = last?.destination || last?.target;
+  return place ? `open ${place}` : "complete this task";
+}
+
+function segmentsFrom(draft: ScriptDraft, steps: Step[], title: string, durationMs: number): ScriptSegment[] {
+  const narrationFor = new Map(draft.steps.map((step) => [step.id, step.narration.trim()]));
+  return [
+    { id: "intro", kind: "intro", stepId: null, t: 0, subtitle: title, narration: draft.intro.trim() },
+    ...steps.map<ScriptSegment>((step, i) => ({
+      id: step.id,
+      kind: "step",
+      stepId: step.id,
+      t: step.t,
+      subtitle: `Step ${i + 1}: ${step.title}`,
+      narration: narrationFor.get(step.id) ?? "",
+    })),
+    { id: "outro", kind: "outro", stepId: null, t: durationMs, subtitle: "", narration: draft.outro.trim() },
+  ];
+}
+
+export async function generateScript(id: string): Promise<Script> {
+  const [tutorial, analysis] = await Promise.all([readTutorial(id), readAnalysis(id)]);
+  if (!tutorial) throw new Error("Tutorial not found");
+  if (!analysis) throw new Error("Analyse the video before generating a script.");
+  if (!analysis.steps.length) throw new Error("The analysis found no steps. Add or re-record the activity first.");
+
+  const goal = tutorialGoal(tutorial.name, analysis.steps);
+  const request = {
+    goal,
+    steps: analysis.steps.map(({ id: stepId, kind, title, page, fields, target, destination, uncertain }) => ({
+      id: stepId,
+      kind,
+      title,
+      page,
+      fields,
+      target,
+      destination,
+      uncertain,
+    })),
+  };
+
+  const provider = getScriptProvider();
+  const draft = await provider.write(request);
+  // Fill gaps (e.g. a step the AI skipped) so every step has narration.
+  const fallback = await mockProvider.write(request);
+  const merged: ScriptDraft = {
+    intro: draft.intro.trim() || fallback.intro,
+    outro: draft.outro.trim() || fallback.outro,
+    steps: fallback.steps.map((step) => ({
+      id: step.id,
+      narration: draft.steps.find((candidate) => candidate.id === step.id)?.narration.trim() || step.narration,
+    })),
+  };
+
+  const title = DEFAULT_NAME.test(tutorial.name) ? upperFirst(goal) : tutorial.name.trim();
+  const now = new Date().toISOString();
+  const script: Script = {
+    createdAt: now,
+    updatedAt: now,
+    provider: provider.label,
+    analysisUpdatedAt: analysis.updatedAt,
+    approved: false,
+    approvedAt: null,
+    segments: segmentsFrom(merged, analysis.steps, title, analysis.durationMs),
+  };
+  await writeScript(id, script);
+  return script;
+}
+
+export async function approveScript(id: string): Promise<Script> {
+  const script = await readScript(id);
+  if (!script) throw new Error("No script has been generated yet.");
+  if (!script.segments.some((segment) => segment.narration.trim())) throw new Error("The script has no narration.");
+  const now = new Date().toISOString();
+  const approved: Script = { ...script, approved: true, approvedAt: now, updatedAt: now };
+  await writeScript(id, approved);
+  return approved;
+}
