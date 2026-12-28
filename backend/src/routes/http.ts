@@ -21,15 +21,28 @@ export function handle(fn: (req: Request, res: Response) => Promise<unknown>) {
   };
 }
 
+/** Tutorial ids become folder names, so only allow plain ids (no dots or slashes). */
+export function checkId(_req: Request, res: Response, next: NextFunction, id: string) {
+  if (/^[\w-]{1,64}$/.test(id)) next();
+  else res.status(404).json({ error: "Tutorial not found" });
+}
+
 const CONTENT_TYPES: Record<string, string> = { ".mp4": "video/mp4", ".webm": "video/webm", ".wav": "audio/wav" };
 
+function stream(res: Response, filePath: string, options?: { start: number; end: number }) {
+  const file = fs.createReadStream(filePath, options);
+  file.on("error", () => res.destroy());
+  res.on("close", () => file.destroy());
+  file.pipe(res);
+}
+
 /** Streams a media file with HTTP Range support (needed for video seeking). */
-export function sendMedia(req: Request, res: Response, filePath: string, downloadName?: string) {
-  if (!fs.existsSync(filePath)) {
+export async function sendMedia(req: Request, res: Response, filePath: string, downloadName?: string) {
+  const stat = await fs.promises.stat(filePath).catch(() => null);
+  if (!stat?.isFile()) {
     res.status(404).json({ error: "File is missing" });
     return;
   }
-  const stat = fs.statSync(filePath);
   const extension = filePath.slice(filePath.lastIndexOf("."));
   const headers: Record<string, string | number> = {
     "Content-Type": CONTENT_TYPES[extension] ?? "application/octet-stream",
@@ -41,16 +54,20 @@ export function sendMedia(req: Request, res: Response, filePath: string, downloa
   const range = req.headers.range;
   if (!range) {
     res.writeHead(200, { ...headers, "Content-Length": stat.size });
-    fs.createReadStream(filePath).pipe(res);
+    stream(res, filePath);
     return;
   }
-  const [startText, endText] = range.replace(/bytes=/, "").split("-");
-  const start = Number(startText);
-  const end = endText ? Number(endText) : stat.size - 1;
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || end >= stat.size) {
-    res.status(416).end();
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  let start = match?.[1] ? Number(match[1]) : NaN;
+  let end = match?.[2] ? Math.min(Number(match[2]), stat.size - 1) : stat.size - 1;
+  if (match && !match[1] && match[2]) {
+    start = Math.max(0, stat.size - Number(match[2]));
+    end = stat.size - 1;
+  }
+  if (!Number.isFinite(start) || start > end || start >= stat.size) {
+    res.writeHead(416, { "Content-Range": `bytes */${stat.size}` }).end();
     return;
   }
   res.writeHead(206, { ...headers, "Content-Range": `bytes ${start}-${end}/${stat.size}`, "Content-Length": end - start + 1 });
-  fs.createReadStream(filePath, { start, end }).pipe(res);
+  stream(res, filePath, { start, end });
 }

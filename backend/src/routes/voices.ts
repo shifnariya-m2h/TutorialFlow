@@ -17,6 +17,6 @@ voicesRouter.get("/", (_req, res) => {
 voicesRouter.get(
   "/:voice/preview",
   handle(async (req, res) => {
-    sendMedia(req, res, await voicePreviewPath(req.params.voice));
+    await sendMedia(req, res, await voicePreviewPath(req.params.voice));
   }),
 );

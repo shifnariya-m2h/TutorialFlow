@@ -6,9 +6,25 @@ import { config } from "../config.js";
 const MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
 const SENTENCE_GAP_MS = 180;
 const MAX_CHUNK_CHARS = 350;
+/** The loaded model holds about 1 GB; free it when no voice work has happened for this long. */
+const UNLOAD_AFTER_MS = 5 * 60 * 1000;
 
 let model: Promise<KokoroTTS> | null = null;
 let queue: Promise<unknown> = Promise.resolve();
+let pending = 0;
+let unloadTimer: NodeJS.Timeout | null = null;
+
+function scheduleUnload() {
+  if (unloadTimer) clearTimeout(unloadTimer);
+  unloadTimer = setTimeout(() => {
+    unloadTimer = null;
+    const loaded = model;
+    if (pending > 0 || !loaded) return;
+    model = null;
+    void loaded.then((tts) => tts.model.dispose()).catch(() => undefined);
+  }, UNLOAD_AFTER_MS);
+  unloadTimer.unref();
+}
 
 function loadModel() {
   if (!model) {
@@ -62,7 +78,11 @@ export function synthesize(text: string, voice: string, speed: number): Promise<
     });
     return { samples, sampleRate };
   };
-  const result = queue.then(run, run);
+  pending += 1;
+  const result = queue.then(run, run).finally(() => {
+    pending -= 1;
+    scheduleUnload();
+  });
   queue = result.catch(() => undefined);
   return result;
 }

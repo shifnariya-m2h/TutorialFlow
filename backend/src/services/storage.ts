@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config.js";
 import type { ClickEvent, TutorialRecord } from "../types.js";
+import { writeJsonFile } from "./files.js";
 
 async function ensureDir(dir: string) {
   await fs.mkdir(dir, { recursive: true });
@@ -22,15 +23,12 @@ export async function initStorage() {
 export async function listTutorials(): Promise<TutorialRecord[]> {
   await ensureDir(config.tutorialsDir);
   const entries = await fs.readdir(config.tutorialsDir, { withFileTypes: true });
-  const tutorials: TutorialRecord[] = [];
-
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const tutorial = await readTutorial(entry.name);
-    if (tutorial) tutorials.push(tutorial);
-  }
-
-  return tutorials.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const tutorials = await Promise.all(
+    entries.filter((entry) => entry.isDirectory()).map((entry) => readTutorial(entry.name)),
+  );
+  return tutorials
+    .filter((tutorial): tutorial is TutorialRecord => tutorial !== null)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export async function readTutorial(id: string): Promise<TutorialRecord | null> {
@@ -44,9 +42,20 @@ export async function readTutorial(id: string): Promise<TutorialRecord | null> {
 }
 
 export async function writeTutorial(tutorial: TutorialRecord) {
-  const dir = tutorialDir(tutorial.id);
-  await ensureDir(dir);
-  await fs.writeFile(metaPath(tutorial.id), JSON.stringify(tutorial, null, 2), "utf8");
+  await writeJsonFile(metaPath(tutorial.id), tutorial);
+}
+
+const updates = new Map<string, Promise<unknown>>();
+
+/** Runs read-modify-write updates for one tutorial one at a time, so concurrent patches are not lost. */
+function serialised<T>(id: string, fn: () => Promise<T>): Promise<T> {
+  const run = (updates.get(id) ?? Promise.resolve()).then(fn, fn);
+  const tail = run.catch(() => undefined);
+  updates.set(id, tail);
+  void tail.then(() => {
+    if (updates.get(id) === tail) updates.delete(id);
+  });
+  return run;
 }
 
 export async function createTutorial(name?: string): Promise<TutorialRecord> {
@@ -71,17 +80,19 @@ export async function updateTutorial(
   id: string,
   patch: Partial<TutorialRecord>,
 ): Promise<TutorialRecord | null> {
-  const current = await readTutorial(id);
-  if (!current) return null;
-  const next: TutorialRecord = {
-    ...current,
-    ...patch,
-    id: current.id,
-    createdAt: current.createdAt,
-    updatedAt: new Date().toISOString(),
-  };
-  await writeTutorial(next);
-  return next;
+  return serialised(id, async () => {
+    const current = await readTutorial(id);
+    if (!current) return null;
+    const next: TutorialRecord = {
+      ...current,
+      ...patch,
+      id: current.id,
+      createdAt: current.createdAt,
+      updatedAt: new Date().toISOString(),
+    };
+    await writeTutorial(next);
+    return next;
+  });
 }
 
 export async function deleteTutorial(id: string) {
@@ -93,12 +104,7 @@ export function recordingPath(id: string, filename = "original.webm") {
 }
 
 export async function writeClicks(id: string, clicks: ClickEvent[]) {
-  await ensureDir(tutorialDir(id));
-  await fs.writeFile(
-    path.join(tutorialDir(id), "clicks.json"),
-    JSON.stringify(clicks, null, 2),
-    "utf8",
-  );
+  await writeJsonFile(path.join(tutorialDir(id), "clicks.json"), clicks);
 }
 
 export async function readClicks(id: string): Promise<ClickEvent[]> {

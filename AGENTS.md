@@ -26,21 +26,21 @@ Phases 1–5 are built. **Phase 6 — testing and refinement** is next (see `doc
 | App | URL |
 | --- | --- |
 | Tutorial frontend | http://localhost:5174 |
-| Tutorial backend | http://localhost:3001 |
+| Tutorial backend | http://127.0.0.1:3001 (bound to localhost only; non-GET requests from other origins and foreign `Host` headers get 403) |
 | Recorder Chrome (DevTools) | 127.0.0.1:9333 |
 | OfficeKit (test site to record) | http://localhost:5173 |
 
 ## Pipeline
 
 1. **Record** (`services/browserRecorder.ts`): Chrome via `puppeteer-core`, CDP screencast (no OS cursor), injected `pointerdown` listener (position, control label, control kind, path) and main-frame navigation (URL path, title). Output: `original.mp4`, `clicks.json`, `navigation.json`. A new take deletes everything derived from the old one when it is stopped; cancelling a take (`POST /api/recorder/cancel`) discards its frames and keeps the previous recording.
-2. **Analyse** (`services/analysis/`): screen-change detection on small grayscale frames, OCR (tesseract.js, 2× upscale) on settled frames and before unlabelled clicks, then `activityBuilder.ts` turns clicks + navigation into activities and steps. Page names come from URL paths, not OCR (too noisy, and headings contain personal names). Output: `analysis.json`. User can rename, confirm or remove steps.
+2. **Analyse** (`services/analysis/`): screen-change detection on small grayscale frames, OCR (tesseract.js scheduler with up to 6 workers, 2× upscale) on settled frames and before unlabelled clicks, then `activityBuilder.ts` turns clicks + navigation into activities and steps. Page names come from URL paths, not OCR (too noisy, and headings contain personal names). Output: `analysis.json`. User can rename, confirm or remove steps.
 3. **Script** (`services/scriptWriter.ts`, `services/ai/`): provider gets step text only (`ScriptRequest`). `mockProvider` (offline templates) unless `GEMINI_API_KEY` is set, then `geminiProvider` (text-only JSON). Output: `script.json` (intro, one segment per step, outro). Editing clears approval.
-4. **Voice** (`services/voice.ts`, `services/tts.ts`): kokoro-js in Node, one WAV per segment in `audio/`. Each clip stores a hash of voice + speed + text, so only changed segments are regenerated. Requires an approved script.
+4. **Voice** (`services/voice.ts`, `services/tts.ts`): kokoro-js in Node, one WAV per segment in `audio/`. Each clip stores a hash of voice + speed + text, so only changed segments are regenerated. Requires an approved script. The model (about 1 GB in memory) is released after 5 idle minutes and reloads in about 1.5 s.
 5. **Render** (`services/render/`): `syncPlan.ts` places narration; when narration would overlap the next action, the video holds a frame (FFmpeg `loop`) before that action. Clicks are shifted to output time so the cursor keeps gliding. `videoComposer.ts` does holds, `drawtext` subtitles, cursor sprites (`sendcmd` + `overlay`) and the narration track. Output: `final.mp4`.
 
 The per-stage endpoints (`/analyse`, `/script/*`, `/voice`, `/render`) still exist for scripts and tests; the UI uses `/prepare-script`, `/create-video` and the step/script save endpoints.
 
-JSON artifacts are written to a temp file and moved into place with `services/files.ts` `replaceFile`, which retries when Windows briefly locks the target (EPERM).
+All JSON files (artifacts, `tutorial.json`, `clicks.json`, settings) go through `services/files.ts` `writeJsonFile`: temp file, then `replaceFile`, which retries when Windows briefly locks the target (EPERM). `updateTutorial` runs one update at a time per tutorial.
 
 Long tasks (script, video, analyse, voice, render) run in the background via `services/jobs.ts`. Progress is in memory and returned as `tutorial.job`. A failed task sets status `failed` with a message and keeps earlier artifacts so the user can retry. Tasks interrupted by a server restart are marked failed at startup.
 
@@ -74,6 +74,7 @@ Per tutorial (`backend/data/tutorials/<id>/`): `tutorial.json`, `original.mp4`, 
 npm run install:all
 npm run dev:backend
 npm run dev:frontend
+npm run dev            # both at once
 ```
 
 From `backend/` with the backend (and OfficeKit) running:

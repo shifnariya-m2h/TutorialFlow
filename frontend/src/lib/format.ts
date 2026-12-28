@@ -5,10 +5,6 @@ export function formatDuration(ms: number) {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
-export function formatDate(value: string) {
-  return new Date(value).toLocaleString();
-}
-
 /** "Today, 11:05 AM", "Yesterday, 4:12 PM", otherwise "28 Dec 2026, 11:05 AM". */
 export function formatRelativeDate(value: string) {
   const date = new Date(value);

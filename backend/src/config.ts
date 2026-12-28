@@ -21,6 +21,8 @@ function findChrome() {
 
 export const config = {
   port: Number(process.env.PORT || 3001),
+  /** Local only: the API drives a browser and reads recordings, so it must not be reachable from the network. */
+  host: "127.0.0.1",
   dataDir: path.join(rootDir, "data"),
   tutorialsDir: path.join(rootDir, "data", "tutorials"),
   settingsFile: path.join(rootDir, "data", "settings.json"),

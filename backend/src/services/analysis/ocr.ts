@@ -1,5 +1,6 @@
+import os from "node:os";
 import path from "node:path";
-import { createWorker, type Worker } from "tesseract.js";
+import { createScheduler, createWorker } from "tesseract.js";
 import { config } from "../../config.js";
 
 export interface OcrLine {
@@ -14,14 +15,23 @@ export interface OcrLine {
 /** OCR frames are upscaled 2×; boxes are returned in original video pixels. */
 const UPSCALE = 2;
 
-export async function createOcr() {
-  const worker: Worker = await createWorker("eng", 1, {
-    cachePath: path.join(config.dataDir, "models", "tesseract"),
-  });
+/** Each Tesseract worker is single-threaded, so a few run side by side (more than 6 measured no faster). */
+export const OCR_WORKERS = Math.max(1, Math.min(6, Math.floor(os.cpus().length / 2)));
+
+export async function createOcr(workers = OCR_WORKERS) {
+  const scheduler = createScheduler();
+  const cachePath = path.join(config.dataDir, "models", "tesseract");
+  const created = await Promise.allSettled(Array.from({ length: workers }, () => createWorker("eng", 1, { cachePath })));
+  for (const result of created) if (result.status === "fulfilled") scheduler.addWorker(result.value);
+  const failed = created.find((result) => result.status === "rejected");
+  if (failed) {
+    await scheduler.terminate().catch(() => undefined);
+    throw failed.reason;
+  }
 
   return {
     async read(imagePath: string): Promise<OcrLine[]> {
-      const { data } = await worker.recognize(imagePath, {}, { text: true, blocks: true });
+      const { data } = await scheduler.addJob("recognize", imagePath, {}, { text: true, blocks: true });
       return (data.blocks ?? [])
         .flatMap((block) => block.paragraphs.flatMap((paragraph) => paragraph.lines))
         .map((line) => ({
@@ -34,7 +44,7 @@ export async function createOcr() {
         }))
         .filter((line) => line.text);
     },
-    close: () => worker.terminate(),
+    close: () => scheduler.terminate(),
   };
 }
 

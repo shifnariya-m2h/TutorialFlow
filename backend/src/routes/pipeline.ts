@@ -17,11 +17,12 @@ import { createVideo, prepareScript } from "../services/pipelineTasks.js";
 import { approveScript, generateScript, syncScriptToSteps } from "../services/scriptWriter.js";
 import { updateTutorial } from "../services/storage.js";
 import { assertVoice, generateVoice, regenerateSegment } from "../services/voice.js";
-import { handle, HttpError, sendMedia } from "./http.js";
+import { checkId, handle, HttpError, sendMedia } from "./http.js";
 import { requireTutorial, tutorialView } from "./tutorials.js";
 
 /** Prepare script (analyse + write) and create video (voice + render), plus per-stage routes. Mounted under /api/tutorials. */
 export const pipelineRouter = Router();
+pipelineRouter.param("id", checkId);
 
 // ---- Two buttons: Generate Script, then Create Video ----------------------
 
@@ -233,7 +234,7 @@ pipelineRouter.get(
     const track = await readVoiceTrack(req.params.id);
     const audio = track?.segments[req.params.segmentId];
     if (!audio) throw new HttpError(404, "No audio for this segment yet.");
-    sendMedia(req, res, audioPath(req.params.id, audio.file));
+    await sendMedia(req, res, audioPath(req.params.id, audio.file));
   }),
 );
 
@@ -259,6 +260,6 @@ pipelineRouter.get(
   handle(async (req, res) => {
     const tutorial = await requireTutorial(req.params.id);
     const name = `${tutorial.name.replace(/[^\w\- ]+/g, "").trim() || "tutorial"}.mp4`;
-    sendMedia(req, res, finalVideoPath(tutorial.id), req.query.download ? name : undefined);
+    await sendMedia(req, res, finalVideoPath(tutorial.id), req.query.download ? name : undefined);
   }),
 );

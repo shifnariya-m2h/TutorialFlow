@@ -28,10 +28,12 @@ export function CursorOverlayPlayer({ src, clicks, showCursor, className, seek }
     };
     if (video.readyState >= 1) apply();
     else video.addEventListener("loadedmetadata", apply, { once: true });
+    return () => video.removeEventListener("loadedmetadata", apply);
   }, [seek]);
 
   useEffect(() => {
     let frame = 0;
+    let drawn = "";
 
     const render = () => {
       frame = requestAnimationFrame(render);
@@ -42,6 +44,10 @@ export function CursorOverlayPlayer({ src, clicks, showCursor, className, seek }
       const dpr = window.devicePixelRatio || 1;
       const width = video.clientWidth;
       const height = video.clientHeight;
+      // Paused or hidden video: nothing moved, so skip the redraw.
+      const key = `${video.currentTime}|${width}|${height}|${dpr}|${video.videoWidth}`;
+      if (key === drawn) return;
+      drawn = key;
       if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);

@@ -91,14 +91,6 @@ export function recordingUrl(tutorial: Pick<Tutorial, "id" | "updatedAt">) {
   return `/api/tutorials/${tutorial.id}/recording?v=${encodeURIComponent(tutorial.updatedAt)}`;
 }
 
-export function prepareCursorVideo(id: string) {
-  return postJson<{ ready: boolean }>(`/api/tutorials/${id}/cursor-video`);
-}
-
-export function cursorVideoUrl(id: string) {
-  return `/api/tutorials/${id}/cursor-video?v=${Date.now()}`;
-}
-
 export function getClicks(id: string) {
   return request<ClickEvent[]>(`/api/tutorials/${id}/clicks`);
 }

@@ -12,17 +12,20 @@ export function useTutorial(id: string, onJobDone?: (tutorial: Tutorial) => void
   const hadJob = useRef(false);
   const onJobDoneRef = useRef(onJobDone);
   onJobDoneRef.current = onJobDone;
+  const currentId = useRef(id);
+  currentId.current = id;
 
   const refresh = useCallback(async () => {
     try {
       const next = await getTutorial(id);
+      if (currentId.current !== id) return null;
       setTutorial(next);
       setLoadError(null);
       if (hadJob.current && !next.job) onJobDoneRef.current?.(next);
       hadJob.current = Boolean(next.job);
       return next;
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "Could not load tutorial");
+      if (currentId.current === id) setLoadError(err instanceof Error ? err.message : "Could not load tutorial");
       return null;
     }
   }, [id]);
@@ -35,8 +38,18 @@ export function useTutorial(id: string, onJobDone?: (tutorial: Tutorial) => void
   const running = Boolean(tutorial?.job);
   useEffect(() => {
     if (!running) return;
-    const timer = window.setInterval(() => void refresh(), 1000);
-    return () => window.clearInterval(timer);
+    // Wait for each reply before scheduling the next, so a slow server never gets overlapping requests.
+    let stopped = false;
+    let timer = 0;
+    const tick = async () => {
+      await refresh();
+      if (!stopped) timer = window.setTimeout(tick, 1000);
+    };
+    timer = window.setTimeout(tick, 1000);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
   }, [running, refresh]);
 
   /** Use after starting a task so polling begins immediately. */

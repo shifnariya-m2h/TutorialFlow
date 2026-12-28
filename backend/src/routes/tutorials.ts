@@ -15,9 +15,10 @@ import {
   updateTutorial,
 } from "../services/storage.js";
 import type { TutorialRecord } from "../types.js";
-import { handle, HttpError, sendMedia } from "./http.js";
+import { checkId, handle, HttpError, sendMedia } from "./http.js";
 
 export const tutorialsRouter = Router();
+tutorialsRouter.param("id", checkId);
 
 export async function tutorialView(tutorial: TutorialRecord) {
   return { ...tutorial, job: jobFor(tutorial.id), stage: await describeStage(tutorial.id) };
@@ -79,7 +80,7 @@ tutorialsRouter.get(
   handle(async (req, res) => {
     const tutorial = await requireTutorial(req.params.id);
     if (!tutorial.recordingFile) throw new HttpError(404, "Recording not found");
-    sendMedia(req, res, recordingPath(tutorial.id, tutorial.recordingFile), req.query.download ? "original.mp4" : undefined);
+    await sendMedia(req, res, recordingPath(tutorial.id, tutorial.recordingFile), req.query.download ? "original.mp4" : undefined);
   }),
 );
 
@@ -95,7 +96,7 @@ tutorialsRouter.get(
   "/:id/cursor-video",
   handle(async (req, res) => {
     const tutorial = await requireTutorial(req.params.id);
-    sendMedia(req, res, path.join(tutorialDir(tutorial.id), CURSOR_VIDEO_FILE), req.query.download ? "with-cursor.mp4" : undefined);
+    await sendMedia(req, res, path.join(tutorialDir(tutorial.id), CURSOR_VIDEO_FILE), req.query.download ? "with-cursor.mp4" : undefined);
   }),
 );
 

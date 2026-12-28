@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import { config } from "../config.js";
 import type { Settings } from "../types.js";
+import { writeJsonFile } from "./files.js";
 
 const defaults: Settings = { lastUrl: config.defaultSiteUrl };
 
@@ -15,6 +16,6 @@ export async function readSettings(): Promise<Settings> {
 
 export async function updateSettings(patch: Partial<Settings>) {
   const next = { ...(await readSettings()), ...patch };
-  await fs.writeFile(config.settingsFile, JSON.stringify(next, null, 2), "utf8");
+  await writeJsonFile(config.settingsFile, next);
   return next;
 }

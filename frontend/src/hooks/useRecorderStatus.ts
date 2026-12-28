@@ -17,9 +17,23 @@ export function useRecorderStatus(intervalMs = 500) {
   }, []);
 
   useEffect(() => {
-    void refresh();
-    const timer = window.setInterval(() => void refresh(), intervalMs);
-    return () => window.clearInterval(timer);
+    // Sequential, and paused while the tab is hidden; refreshes as soon as the user comes back.
+    let stopped = false;
+    let timer = 0;
+    const tick = async () => {
+      if (!document.hidden) await refresh();
+      if (!stopped) timer = window.setTimeout(tick, intervalMs);
+    };
+    const onVisible = () => {
+      if (!document.hidden) void refresh();
+    };
+    void tick();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [intervalMs, refresh]);
 
   return { status, setStatus, error, refresh };

@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { Analysis, Script, Stage, VoiceState } from "../../../shared/pipelineTypes.js";
 import type { NavigationEvent } from "../types.js";
-import { replaceFile } from "./files.js";
+import { writeJsonFile } from "./files.js";
 import { readTutorial, tutorialDir } from "./storage.js";
 
 export interface VoiceTrack {
@@ -25,12 +25,7 @@ async function readJson<T>(filePath: string): Promise<T | null> {
   }
 }
 
-async function writeJson(filePath: string, value: unknown) {
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
-  const temp = `${filePath}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-  await fs.writeFile(temp, JSON.stringify(value, null, 2), "utf8");
-  await replaceFile(temp, filePath);
-}
+const writeJson = writeJsonFile;
 
 export async function mtime(filePath: string) {
   try {

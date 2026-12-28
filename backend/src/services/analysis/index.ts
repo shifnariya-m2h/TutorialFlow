@@ -6,11 +6,25 @@ import { extractOcrFrame, probeVideo } from "../ffmpeg.js";
 import type { ReportProgress } from "../jobs.js";
 import { readClicks, readTutorial, recordingPath, tutorialDir } from "../storage.js";
 import { buildAnalysis, type OcrFrame } from "./activityBuilder.js";
-import { createOcr } from "./ocr.js";
+import { createOcr, OCR_WORKERS } from "./ocr.js";
 import { detectSceneChanges } from "./sceneDetector.js";
 
 const MAX_OCR_FRAMES = 40;
 const SETTLE_AFTER_CLICK_MS = 1200;
+
+/** Like `Promise.all(items.map(fn))` with at most `limit` running at once; results keep input order. */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, index: number) => Promise<R>) {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const run = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await fn(items[index], index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+  return results;
+}
 
 /**
  * Local analysis: screen-change detection + OCR + recorded clicks/navigation.
@@ -48,14 +62,18 @@ export async function runAnalysis(id: string, report: ReportProgress) {
   report(0.15, "Loading text recognition…");
   const ocr = await createOcr();
 
-  const frames: OcrFrame[] = [];
+  let frames: OcrFrame[] = [];
   try {
-    for (const [i, frame] of selected.entries()) {
-      report(0.15 + 0.8 * (i / selected.length), `Reading screen text (${i + 1} of ${selected.length})…`);
+    let done = 0;
+    report(0.15, `Reading screen text (0 of ${selected.length})…`);
+    frames = await mapLimit(selected, OCR_WORKERS, async (frame, i) => {
       const image = path.join(workDir, `frame${i}.png`);
       await extractOcrFrame(source, frame.t, image, workDir);
-      frames.push({ ...frame, lines: await ocr.read(image) });
-    }
+      const lines = await ocr.read(image);
+      done += 1;
+      report(0.15 + 0.8 * (done / selected.length), `Reading screen text (${done} of ${selected.length})…`);
+      return { ...frame, lines };
+    });
   } finally {
     await ocr.close().catch(() => undefined);
     await fs.rm(workDir, { recursive: true, force: true });
