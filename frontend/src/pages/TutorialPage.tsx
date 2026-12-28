@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { DEFAULT_VOICE } from "../../../shared/pipelineTypes";
 import { CursorOverlayPlayer } from "../components/CursorOverlayPlayer";
 import { EditableTitle } from "../components/EditableTitle";
+import { PrivacyEditor } from "../components/editors/PrivacyEditor";
 import { ScriptEditor } from "../components/editors/ScriptEditor";
 import { StepsEditor } from "../components/editors/StepsEditor";
 import { VoicePicker } from "../components/editors/VoicePicker";
@@ -16,6 +17,7 @@ import {
   finalVideoUrl,
   getAnalysis,
   getClicks,
+  getPrivacy,
   getScript,
   getVoices,
   getVoiceState,
@@ -24,9 +26,18 @@ import {
   renameTutorial,
 } from "../lib/api";
 import { errorMessage, formatDuration, formatRelativeDate } from "../lib/format";
-import type { Analysis, ClickEvent, JobKind, Script, ScriptMode, VoiceOption, VoiceState } from "../types";
+import type {
+  Analysis,
+  ClickEvent,
+  JobKind,
+  PrivacyView,
+  Script,
+  ScriptMode,
+  VoiceOption,
+  VoiceState,
+} from "../types";
 
-type WorkTab = "script" | "steps" | "voice";
+type WorkTab = "script" | "steps" | "privacy" | "voice";
 type PlayerView = "final" | "recording";
 
 /** One tutorial: Generate Script → edit it → Create Video → download. */
@@ -37,6 +48,8 @@ export function TutorialPage() {
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [script, setScript] = useState<Script | null>(null);
   const [voiceState, setVoiceState] = useState<VoiceState | null>(null);
+  const [privacy, setPrivacy] = useState<PrivacyView | null>(null);
+  const [privacyDirty, setPrivacyDirty] = useState(false);
   const [voices, setVoices] = useState<VoiceOption[]>([]);
   const [speeds, setSpeeds] = useState<number[]>([1]);
   const [voice, setVoice] = useState(DEFAULT_VOICE);
@@ -50,14 +63,16 @@ export function TutorialPage() {
   const jobKindRef = useRef<JobKind | null>(null);
 
   const loadArtifacts = useCallback(async () => {
-    const [analysisResult, scriptResult, voiceResult] = await Promise.all([
+    const [analysisResult, scriptResult, voiceResult, privacyResult] = await Promise.all([
       getAnalysis(id),
       getScript(id),
       getVoiceState(id),
+      getPrivacy(id),
     ]);
     setAnalysis(analysisResult);
     setScript(scriptResult);
     setVoiceState(voiceResult);
+    setPrivacy(privacyResult);
     return voiceResult;
   }, [id]);
 
@@ -94,6 +109,13 @@ export function TutorialPage() {
       })
       .catch((err) => setError(errorMessage(err, "Could not load the tutorial")));
   }, [id, loadArtifacts]);
+
+  /** What the final video will blur, drawn over the Recording preview. */
+  const blurPreview = useMemo(() => {
+    if (!privacy?.enabled) return [];
+    const hidden = new Set(privacy.items.filter((item) => item.hidden).map((item) => item.id));
+    return privacy.regions.filter((region) => hidden.has(region.itemId));
+  }, [privacy]);
 
   const onSaved = useCallback(() => {
     void loadArtifacts();
@@ -133,7 +155,9 @@ export function TutorialPage() {
     ? "The steps changed after the script was written. Rewrite the script first."
     : scriptDirty
       ? "Save your script changes first."
-      : null;
+      : privacyDirty
+        ? "Save or discard your privacy changes first."
+        : null;
   const showFinal = stage.hasFinal && !running && playerView === "final";
   const voiceLabel = voices.find((option) => option.id === voice)?.label ?? voice;
   const speedLabel = speed === 1 ? "normal speed" : speed < 1 ? "slower" : "faster";
@@ -288,9 +312,15 @@ export function TutorialPage() {
     );
   }
 
-  const tabs: { id: WorkTab; label: string; count?: number; dirty?: boolean }[] = [
+  const tabs: { id: WorkTab; label: string; count?: number | string; dirty?: boolean }[] = [
     { id: "script", label: "Script", dirty: scriptDirty },
     { id: "steps", label: "Steps", count: analysis?.steps.length, dirty: stepsDirty },
+    {
+      id: "privacy",
+      label: "Privacy",
+      count: privacy ? (privacy.enabled ? privacy.items.filter((item) => item.hidden).length : "Off") : undefined,
+      dirty: privacyDirty,
+    },
     { id: "voice", label: "Voice" },
   ];
 
@@ -383,7 +413,7 @@ export function TutorialPage() {
           ) : showFinal ? (
             <video className="final-video" src={finalVideoUrl(tutorial)} controls playsInline />
           ) : (
-            <CursorOverlayPlayer src={recordingUrl(tutorial)} clicks={clicks} showCursor seek={seek} />
+            <CursorOverlayPlayer src={recordingUrl(tutorial)} clicks={clicks} showCursor seek={seek} blur={blurPreview} />
           )}
           {job ? <JobProgress job={job} /> : null}
           <p className="note small">
@@ -457,6 +487,23 @@ export function TutorialPage() {
                 ) : (
                   <p className="note">Steps appear after Generate Script.</p>
                 )}
+              </div>
+
+              <div id="panel-privacy" role="tabpanel" aria-labelledby="tab-privacy" hidden={tab !== "privacy"}>
+                {privacy ? (
+                  <PrivacyEditor
+                    tutorialId={id}
+                    privacy={privacy}
+                    analysed={Boolean(analysis)}
+                    disabled={running}
+                    saveBlocked={scriptDirty ? "Save or discard your script changes first." : null}
+                    onSaved={(view) => {
+                      setPrivacy(view);
+                      onSaved();
+                    }}
+                    onDirtyChange={setPrivacyDirty}
+                  />
+                ) : null}
               </div>
 
               <div id="panel-voice" role="tabpanel" aria-labelledby="tab-voice" hidden={tab !== "voice"}>

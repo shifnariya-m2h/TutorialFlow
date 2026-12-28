@@ -1,6 +1,8 @@
 import type {
   Analysis,
   ClickEvent,
+  PrivacyItem,
+  PrivacyView,
   RecorderStatus,
   Script,
   ScriptMode,
@@ -145,6 +147,20 @@ export function getAnalysis(id: string) {
 
 export function saveSteps(id: string, steps: Pick<Step, "id" | "title" | "uncertain">[]) {
   return putJson<Analysis>(`/api/tutorials/${id}/analysis/steps`, { steps });
+}
+
+// ---- Privacy ----
+
+export function getPrivacy(id: string) {
+  return request<PrivacyView>(`/api/tutorials/${id}/privacy`);
+}
+
+export function savePrivacy(
+  id: string,
+  enabled: boolean,
+  items: (Pick<PrivacyItem, "text" | "kind" | "hidden"> & { id?: string })[],
+) {
+  return putJson<PrivacyView>(`/api/tutorials/${id}/privacy`, { enabled, items });
 }
 
 // ---- Script ----

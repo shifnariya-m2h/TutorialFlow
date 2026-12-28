@@ -14,6 +14,7 @@ import {
 import { jobFor, startJob } from "../services/jobs.js";
 import { renderFinalVideo } from "../services/render/finalRenderer.js";
 import { createVideo, prepareScript } from "../services/pipelineTasks.js";
+import { privacyView, savePrivacy } from "../services/privacy.js";
 import { approveScript, generateScript, syncScriptToSteps } from "../services/scriptWriter.js";
 import { updateTutorial } from "../services/storage.js";
 import { assertVoice, generateVoice, regenerateSegment } from "../services/voice.js";
@@ -95,6 +96,25 @@ pipelineRouter.get(
     const analysis = await readAnalysis(req.params.id);
     if (!analysis) throw new HttpError(404, "This video has not been analysed yet.");
     res.json(analysis);
+  }),
+);
+
+// ---- Privacy (hide personal details) ----------------------------------------
+
+pipelineRouter.get(
+  "/:id/privacy",
+  handle(async (req, res) => {
+    await requireTutorial(req.params.id);
+    res.json(await privacyView(req.params.id));
+  }),
+);
+
+/** Saves the hide toggle and the reviewed list; when hiding is on the script is cleaned too. */
+pipelineRouter.put(
+  "/:id/privacy",
+  handle(async (req, res) => {
+    const tutorial = await requireIdle(req.params.id);
+    res.json(await savePrivacy(tutorial.id, req.body));
   }),
 );
 

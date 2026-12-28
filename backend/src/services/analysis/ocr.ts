@@ -3,13 +3,21 @@ import path from "node:path";
 import { createScheduler, createWorker } from "tesseract.js";
 import { config } from "../../config.js";
 
-export interface OcrLine {
-  text: string;
-  confidence: number;
+export interface OcrBox {
   x0: number;
   y0: number;
   x1: number;
   y1: number;
+}
+
+export interface OcrWord extends OcrBox {
+  text: string;
+}
+
+export interface OcrLine extends OcrBox {
+  text: string;
+  confidence: number;
+  words: OcrWord[];
 }
 
 /** OCR frames are upscaled 2×; boxes are returned in original video pixels. */
@@ -41,6 +49,15 @@ export async function createOcr(workers = OCR_WORKERS) {
           y0: line.bbox.y0 / UPSCALE,
           x1: line.bbox.x1 / UPSCALE,
           y1: line.bbox.y1 / UPSCALE,
+          words: line.words
+            .map((word) => ({
+              text: word.text.trim(),
+              x0: word.bbox.x0 / UPSCALE,
+              y0: word.bbox.y0 / UPSCALE,
+              x1: word.bbox.x1 / UPSCALE,
+              y1: word.bbox.y1 / UPSCALE,
+            }))
+            .filter((word) => word.text),
         }))
         .filter((line) => line.text);
     },

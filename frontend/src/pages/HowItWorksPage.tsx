@@ -10,11 +10,16 @@ const STEPS = [
 const GOOD_TO_KNOW = [
   "Everything runs on your computer.",
   "Typed text and passwords are never recorded.",
+  "Names, emails, phone numbers and ID numbers are blurred in the video. Turn this off in the Privacy tab.",
   "Remove or rename a step and the subtitles update by themselves.",
   "Changed a line later? Click Update Video. Only that line is recorded again.",
 ];
 
-const TIPS = ["Record one task per tutorial.", "Pause for a moment after each click.", "Use test accounts if the screen shows personal details."];
+const TIPS = [
+  "Record one task per tutorial.",
+  "Pause for a moment after each click.",
+  "Check the Privacy tab before creating the video, and add any name it missed.",
+];
 
 export function HowItWorksPage() {
   return (

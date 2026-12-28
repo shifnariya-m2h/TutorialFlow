@@ -5,6 +5,7 @@ import { CURSOR_STYLE } from "../../../../shared/cursorShape.js";
 import { rasterizeCursor } from "../cursorSprite.js";
 import { runFfmpeg } from "../ffmpeg.js";
 import { replaceFile } from "../files.js";
+import type { BlurRegion } from "../../../../shared/pipelineTypes.js";
 import type { Freeze } from "./syncPlan.js";
 
 const FPS = 30;
@@ -28,10 +29,43 @@ export interface ComposeOptions {
   subtitles?: { text: string; startMs: number; endMs: number }[];
   /** Full-length narration track; when absent the source audio (if any) is kept. */
   audioPath?: string;
+  /** Areas to blur (personal details), in recording pixels and recording time. */
+  blur?: BlurRegion[];
   onProgress?: (fraction: number) => void;
 }
 
 const seconds = (ms: number) => (ms / 1000).toFixed(3);
+const even = (n: number) => Math.max(0, Math.round(n / 2) * 2);
+
+/**
+ * Blurs personal details on the source frames (recording time), before holds and overlays, so held frames stay
+ * blurred. One blurred copy of each frame is laid over the original through a mask that has a white box wherever a
+ * detail is on screen (one overlay in total: an overlay per region measured about 15x slower).
+ */
+function blurChain(regions: BlurRegion[], video: ComposeOptions["video"]) {
+  const boxes = regions
+    .map((region) => {
+      const x = Math.min(even(region.x), video.width - 2);
+      const y = Math.min(even(region.y), video.height - 2);
+      const w = Math.min(even(region.w + 1), video.width - x);
+      const h = Math.min(even(region.h + 1), video.height - y);
+      return `drawbox=x=${x}:y=${y}:w=${w}:h=${h}:color=white:t=fill:enable='between(t,${seconds(region.startMs)},${seconds(region.endMs)})'`;
+    });
+  if (!boxes.length) return { filters: [], label: "0:v" };
+  const radius = Math.max(6, Math.round(video.height * 0.012));
+  const size = `${video.width}x${video.height}`;
+  return {
+    filters: [
+      `[0:v]fps=${FPS},setsar=1,split=2[plain][toblur]`,
+      `color=c=black:s=${size}:r=${FPS}:d=${(video.durationSec + 1).toFixed(3)},format=gray,${boxes.join(",")},` +
+        `lut=c0='if(gt(val,100),255,0)'[mask]`,
+      `[toblur]boxblur=luma_radius=${radius}:luma_power=2:chroma_radius=${Math.ceil(radius / 2)}:chroma_power=2[blurred]`,
+      `[blurred][mask]alphamerge[masked]`,
+      `[plain][masked]overlay=0:0[private]`,
+    ],
+    label: "private",
+  };
+}
 
 /** Frame holds: `loop` filters applied latest-first so earlier frame indexes stay valid. */
 function baseChain({ video, freezes = [], tailMs = 0 }: ComposeOptions) {
@@ -132,7 +166,8 @@ export async function composeVideo(options: ComposeOptions) {
     const subtitles = await subtitleFilters(options);
     const cursorCount = await cursorInputs(options);
 
-    const filters = [`[0:v]${[baseChain(options), ...subtitles].join(",")}[base]`];
+    const blur = blurChain(options.blur ?? [], options.video);
+    const filters = [...blur.filters, `[${blur.label}]${[baseChain(options), ...subtitles].join(",")}[base]`];
     const inputs = ["-i", options.source];
     let label = "base";
     if (cursorCount) {
@@ -151,12 +186,14 @@ export async function composeVideo(options: ComposeOptions) {
     if (options.audioPath) inputs.push("-i", options.audioPath);
 
     const tempOutput = path.join(options.workDir, "output.tmp.mp4");
+    // From a file: many blur regions would exceed the Windows command-line length limit.
+    await fs.writeFile(path.join(options.workDir, "graph.txt"), filters.join(";\n"), "utf8");
     await runFfmpeg(
       [
         "-y",
         ...inputs,
-        "-filter_complex",
-        filters.join(";"),
+        "-filter_complex_script",
+        "graph.txt",
         "-map",
         `[${label}]`,
         ...audioArgs,

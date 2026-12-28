@@ -130,6 +130,38 @@ export interface Job {
   startedAt: string;
 }
 
+export type PrivacyKind = "name" | "email" | "phone" | "id" | "other";
+
+/** A personal detail to blur in the video and remove from the script. */
+export interface PrivacyItem {
+  id: string;
+  text: string;
+  kind: PrivacyKind;
+  /** `auto` = found in the recording, `user` = added by the user. */
+  source: "auto" | "user";
+  /** Unticked items are left visible. */
+  hidden: boolean;
+}
+
+/** Rectangle to blur, in recording pixels and recording ms. */
+export interface BlurRegion {
+  itemId: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  startMs: number;
+  endMs: number;
+}
+
+export interface PrivacyView {
+  enabled: boolean;
+  /** False when the recording was analysed before privacy scanning existed (re-analyse to scan). */
+  scanned: boolean;
+  items: (PrivacyItem & { count: number })[];
+  regions: BlurRegion[];
+}
+
 export interface Stage {
   hasRecording: boolean;
   hasAnalysis: boolean;

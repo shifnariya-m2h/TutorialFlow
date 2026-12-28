@@ -4,6 +4,7 @@ import { normalizeClicks } from "../../../../shared/cursorPath.js";
 import { audioPath, finalVideoPath, readScript, readVoiceTrack, voiceState } from "../artifacts.js";
 import { probeVideo } from "../ffmpeg.js";
 import type { ReportProgress } from "../jobs.js";
+import { videoBlurRegions } from "../privacy.js";
 import { readClicks, readTutorial, recordingPath, tutorialDir } from "../storage.js";
 import { decodeWav, encodeWav } from "../tts.js";
 import { planSync, subtitleCues, toOutputTime, type SyncPlan } from "./syncPlan.js";
@@ -72,6 +73,7 @@ export async function renderFinalVideo(id: string, report: ReportProgress) {
       cursorPoints,
       subtitles: subtitleCues(plan),
       audioPath: narration,
+      blur: await videoBlurRegions(id),
       onProgress: (fraction) => report(0.08 + 0.9 * fraction, "Rendering the final video…"),
     });
   } finally {

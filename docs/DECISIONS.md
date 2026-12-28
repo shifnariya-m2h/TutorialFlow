@@ -29,6 +29,11 @@ These override conflicting lines in the original PRD.
 - Navigation keeps origin + path only (query strings and hashes are dropped).
 - The recorder Chrome profile (and its logins) lives in `backend/data/chrome-profile/` and is gitignored.
 - Users review and edit steps before any script is written.
+- Personal details on screen (names, emails, phone numbers, ID numbers) are auto-detected from OCR during analysis and **blurred by default**. Each tutorial has a switch and a review list (untick mistakes, add missed words). When on, the same words are replaced in the script and in the step text sent to Gemini.
+- Names are found by layout, not a name list: greeting + name, label + name ("Employee: …"), a name stacked above a job title or email, and columns under a Name header. ID numbers are 5+ digits or 3+ digits mixed with letters.
+- Blur uses one `boxblur` merged through a `drawbox` mask: 52 boxes rendered in about 4 s, against about 18 s with one overlay per box.
+- Blur boxes follow moving text. Analysis measures how each 32 px tile moves between frames (half-size block matching, coarse-to-fine, about 5 s for 46 s of video) and each box is carried frame by frame between OCR frames, corrected to land on where OCR sees the text next. While moving, a box covers both its positions in a step, plus 4 px. A box whose text is replaced (not moved) stays put until the screen settles. Measured on a sidebar opening: still boxes showed the name in 4 of 6 frames, followed boxes in none. 1,500 mask boxes add about 5 s to a 47 s render.
+- Names in forms: the value under a short "… Name" label (not "Company Name", "Bank Name"…) is a name; a name column stops at the first cell that is not a name, so form labels below it are not taken.
 
 ## Known limits
 
@@ -36,3 +41,4 @@ These override conflicting lines in the original PRD.
 - Clicks inside iframes are not captured.
 - Recordings made before navigation capture existed (no `navigation.json`) get no page names; steps still work from click labels.
 - Clicks on controls without text (icons) are flagged uncertain unless OCR finds text next to them.
+- Privacy blur only covers text OCR can read. Tiny, lowercase or stylised names can be missed (users add them by hand). Text that only appears mid-scroll and is never on a settled screen is not read, so it cannot be blurred. Content that zooms (scales) rather than moves is followed only roughly. Text typed into a field is blurred from the moment the screen last changed, so the box can appear slightly before the text.

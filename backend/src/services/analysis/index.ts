@@ -4,8 +4,10 @@ import type { Analysis } from "../../../../shared/pipelineTypes.js";
 import { readNavigation, writeAnalysis } from "../artifacts.js";
 import { extractOcrFrame, probeVideo } from "../ffmpeg.js";
 import type { ReportProgress } from "../jobs.js";
+import { updateAutoItems, writeMotion, writeScreenText, type ScreenText } from "../privacy.js";
 import { readClicks, readTutorial, recordingPath, tutorialDir } from "../storage.js";
 import { buildAnalysis, type OcrFrame } from "./activityBuilder.js";
+import { measureMotion } from "./motion.js";
 import { createOcr, OCR_WORKERS } from "./ocr.js";
 import { detectSceneChanges } from "./sceneDetector.js";
 
@@ -39,7 +41,7 @@ export async function runAnalysis(id: string, report: ReportProgress) {
   const lastFrameMs = Math.max(0, durationMs - 200);
 
   report(0.05, "Detecting screen changes…");
-  const scenes = await detectSceneChanges(source);
+  const { scenes, changes } = await detectSceneChanges(source);
 
   const wanted: { t: number; purpose: OcrFrame["purpose"] }[] = [{ t: 300, purpose: "scene" }];
   for (const t of scenes) wanted.push({ t, purpose: "scene" });
@@ -61,6 +63,8 @@ export async function runAnalysis(id: string, report: ReportProgress) {
   await fs.mkdir(workDir, { recursive: true });
   report(0.15, "Loading text recognition…");
   const ocr = await createOcr();
+  // Runs while the OCR workers read frames; it lets blur boxes follow text that scrolls or slides.
+  const motion = measureMotion(source, { width: video.width, height: video.height, durationMs }).catch(() => null);
 
   let frames: OcrFrame[] = [];
   try {
@@ -78,6 +82,25 @@ export async function runAnalysis(id: string, report: ReportProgress) {
     await ocr.close().catch(() => undefined);
     await fs.rm(workDir, { recursive: true, force: true });
   }
+
+  report(0.96, "Looking for personal details…");
+  const round = Math.round;
+  const screen: ScreenText = {
+    durationMs,
+    width: video.width,
+    height: video.height,
+    changes,
+    frames: frames.map((frame) => ({
+      t: frame.t,
+      lines: frame.lines.map((line) =>
+        line.words.map((word) => ({ text: word.text, x0: round(word.x0), y0: round(word.y0), x1: round(word.x1), y1: round(word.y1) })),
+      ),
+    })),
+  };
+  const field = await motion;
+  if (field) await writeMotion(id, field);
+  await writeScreenText(id, screen);
+  await updateAutoItems(id, screen);
 
   report(0.97, "Building activity steps…");
   const built = buildAnalysis({

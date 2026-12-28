@@ -7,6 +7,7 @@ import {
 } from "../../../shared/pipelineTypes.js";
 import { getScriptProvider, mockProvider, type ScriptDraft } from "./ai/index.js";
 import { readAnalysis, readScript, writeScript } from "./artifacts.js";
+import { readPrivacy, redactSegments, redactText } from "./privacy.js";
 import { readTutorial } from "./storage.js";
 
 const VERBS =
@@ -54,10 +55,20 @@ export async function generateScript(id: string): Promise<Script> {
   if (!analysis) throw new Error("Analyse the video before generating a script.");
   if (!analysis.steps.length) throw new Error("The analysis found no steps. Add or re-record the activity first.");
 
-  const goal = tutorialGoal(tutorial.name, analysis.steps);
+  const privacy = await readPrivacy(id);
+  const clean = (text: string) => (privacy.enabled ? redactText(text, privacy.items) : text);
+  const steps = analysis.steps.map((step) => ({
+    ...step,
+    title: clean(step.title),
+    page: clean(step.page),
+    fields: step.fields.map(clean),
+    target: clean(step.target),
+    destination: clean(step.destination),
+  }));
+  const goal = clean(tutorialGoal(tutorial.name, steps));
   const request = {
     goal,
-    steps: analysis.steps.map(({ id: stepId, kind, title, page, fields, target, destination, uncertain }) => ({
+    steps: steps.map(({ id: stepId, kind, title, page, fields, target, destination, uncertain }) => ({
       id: stepId,
       kind,
       title,
@@ -82,8 +93,9 @@ export async function generateScript(id: string): Promise<Script> {
     })),
   };
 
-  const title = DEFAULT_NAME.test(tutorial.name) ? upperFirst(goal) : tutorial.name.trim();
+  const title = DEFAULT_NAME.test(tutorial.name) ? upperFirst(goal) : clean(tutorial.name.trim());
   const now = new Date().toISOString();
+  const segments = segmentsFrom(merged, steps, title, analysis.durationMs);
   const script: Script = {
     createdAt: now,
     updatedAt: now,
@@ -91,7 +103,7 @@ export async function generateScript(id: string): Promise<Script> {
     analysisUpdatedAt: analysis.updatedAt,
     approved: false,
     approvedAt: null,
-    segments: segmentsFrom(merged, analysis.steps, title, analysis.durationMs),
+    segments: privacy.enabled ? redactSegments(segments, privacy.items) : segments,
   };
   await writeScript(id, script);
   return script;
@@ -106,21 +118,25 @@ export async function syncScriptToSteps(id: string, previous: Analysis, analysis
   if (!script || script.analysisUpdatedAt !== previous.updatedAt) return null;
   const steps = new Map(analysis.steps.map((step) => [step.id, step]));
   const oldTitles = new Map(previous.steps.map((step) => [step.id, step.title]));
+  const privacy = await readPrivacy(id);
+  const clean = (text: string) => (privacy.enabled ? redactText(text, privacy.items) : text);
 
   const kept = script.segments.filter((segment) => segment.kind !== "step" || steps.has(segment.stepId ?? ""));
   const segments = renumberStepSubtitles(
     kept.map((segment) => {
       const step = segment.kind === "step" ? steps.get(segment.stepId ?? "") : undefined;
       const match = segment.subtitle.match(/^(Step \d+:\s*)(.*)$/);
-      if (!step || !match || match[2] !== oldTitles.get(step.id)) return segment;
+      const oldTitle = step ? (oldTitles.get(step.id) ?? "") : "";
+      if (!step || !match || (match[2] !== oldTitle && match[2] !== clean(oldTitle))) return segment;
       return { ...segment, subtitle: `${match[1]}${step.title}` };
     }),
   );
 
-  const changed = JSON.stringify(segments) !== JSON.stringify(script.segments);
+  const cleaned = privacy.enabled ? redactSegments(segments, privacy.items) : segments;
+  const changed = JSON.stringify(cleaned) !== JSON.stringify(script.segments);
   const synced: Script = {
     ...script,
-    segments,
+    segments: cleaned,
     analysisUpdatedAt: analysis.updatedAt,
     ...(changed ? { approved: false, approvedAt: null, updatedAt: new Date().toISOString() } : {}),
   };

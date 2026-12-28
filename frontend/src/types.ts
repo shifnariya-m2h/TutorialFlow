@@ -3,8 +3,12 @@ import type { Job, Stage } from "../../shared/pipelineTypes";
 export type {
   Activity,
   Analysis,
+  BlurRegion,
   Job,
   JobKind,
+  PrivacyItem,
+  PrivacyKind,
+  PrivacyView,
   Script,
   ScriptMode,
   ScriptSegment,

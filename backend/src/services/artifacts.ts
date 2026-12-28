@@ -55,7 +55,7 @@ export function narrationHash(voice: string, speed: number, text: string) {
 
 /** Removes everything derived from a recording. Called when a new recording replaces it. */
 export async function clearDerived(id: string) {
-  const names = ["analysis.json", "script.json", "voice.json", "audio", FINAL_VIDEO_FILE, "cursor.mp4"];
+  const names = ["analysis.json", "screen-text.json", "motion.json", "script.json", "voice.json", "audio", FINAL_VIDEO_FILE, "cursor.mp4"];
   await Promise.all(names.map((name) => fs.rm(file(id, name), { recursive: true, force: true })));
 }
 
@@ -84,7 +84,8 @@ export async function describeStage(id: string): Promise<Stage> {
   ]);
   const voice = voiceState(script, track);
   const finalTime = await mtime(finalVideoPath(id));
-  const inputsTime = Math.max(await mtime(file(id, "script.json")), await mtime(file(id, "voice.json")));
+  const inputs = ["script.json", "voice.json", "privacy.json"].map((name) => mtime(file(id, name)));
+  const inputsTime = Math.max(...(await Promise.all(inputs)));
   return {
     hasRecording: Boolean(tutorial?.recordingFile),
     hasAnalysis: Boolean(analysis),
