@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { renumberStepSubtitles } from "../../../../shared/pipelineTypes";
+import { useSaveShortcut } from "../../hooks/useSaveShortcut";
 import { saveScript } from "../../lib/api";
 import { errorMessage, formatDuration } from "../../lib/format";
 import type { Script, ScriptSegment } from "../../types";
+import { useToast } from "../Toast";
 
 interface Props {
   tutorialId: string;
@@ -10,6 +13,10 @@ interface Props {
   disabled: boolean;
   onSaved: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  /** Jump the preview to this recording time (ms). */
+  onSeek?: (t: number) => void;
+  /** Extra toolbar actions, e.g. Rewrite Script. */
+  actions?: ReactNode;
 }
 
 function label(segment: ScriptSegment, stepNumber: number) {
@@ -19,7 +26,8 @@ function label(segment: ScriptSegment, stepNumber: number) {
 }
 
 /** Edit narration (spoken) and subtitles (on screen). */
-export function ScriptEditor({ tutorialId, script, outdated, disabled, onSaved, onDirtyChange }: Props) {
+export function ScriptEditor({ tutorialId, script, outdated, disabled, onSaved, onDirtyChange, onSeek, actions }: Props) {
+  const notify = useToast();
   const [segments, setSegments] = useState<ScriptSegment[]>(script.segments);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -38,15 +46,17 @@ export function ScriptEditor({ tutorialId, script, outdated, disabled, onSaved, 
   }
 
   function remove(segmentId: string) {
-    setSegments((current) => current.filter((segment) => segment.id !== segmentId));
+    setSegments((current) => renumberStepSubtitles(current.filter((segment) => segment.id !== segmentId)));
     setDirty(true);
   }
 
   async function onSave() {
+    if (saving || disabled) return;
     setSaving(true);
     setError(null);
     try {
       await saveScript(tutorialId, segments.map(({ id, subtitle, narration }) => ({ id, subtitle, narration })));
+      notify("Script saved");
       onSaved();
     } catch (err) {
       setError(errorMessage(err, "Could not save the script"));
@@ -55,27 +65,55 @@ export function ScriptEditor({ tutorialId, script, outdated, disabled, onSaved, 
     }
   }
 
+  useSaveShortcut(dirty, () => void onSave());
+
   let stepNumber = 0;
 
   return (
     <div>
-      <p className="note small">
-        Written by {script.provider}. Narration is spoken; the subtitle is shown on screen. Only changed lines get a new
-        voice recording.
-      </p>
+      <div className="editor-toolbar">
+        <p className="note small grow">
+          Written by {script.provider}. <strong>Narration</strong> is spoken; the <strong>subtitle</strong> is shown on
+          screen.
+        </p>
+        {actions}
+      </div>
       {outdated ? (
         <p className="banner warn">The steps changed after this script was written. Click Rewrite Script to update it.</p>
       ) : null}
-      {error ? <p className="banner error">{error}</p> : null}
+      {error ? (
+        <p className="banner error" role="alert">
+          {error} Your changes are still here; try saving again.
+        </p>
+      ) : null}
       <div className="segment-list">
         {segments.map((segment) => {
           if (segment.kind === "step") stepNumber += 1;
+          const title = label(segment, stepNumber);
           return (
             <div key={segment.id} className="segment">
               <div className="segment-head">
-                <strong>{label(segment, stepNumber)}</strong>
-                <span className="time">{formatDuration(segment.t)}</span>
-                <button className="linkish danger-text" onClick={() => remove(segment.id)} disabled={disabled}>
+                <strong>{title}</strong>
+                {onSeek ? (
+                  <button
+                    type="button"
+                    className="time-chip"
+                    onClick={() => onSeek(segment.t)}
+                    title="Show this moment in the recording"
+                    aria-label={`${title}: show ${formatDuration(segment.t)} in the recording`}
+                  >
+                    ▶ {formatDuration(segment.t)}
+                  </button>
+                ) : (
+                  <span className="time">{formatDuration(segment.t)}</span>
+                )}
+                <button
+                  type="button"
+                  className="linkish danger-text"
+                  onClick={() => remove(segment.id)}
+                  disabled={disabled}
+                  aria-label={`Remove ${title}`}
+                >
                   Remove
                 </button>
               </div>
@@ -85,6 +123,7 @@ export function ScriptEditor({ tutorialId, script, outdated, disabled, onSaved, 
                   value={segment.subtitle}
                   onChange={(event) => update(segment.id, { subtitle: event.target.value })}
                   disabled={disabled}
+                  placeholder={segment.kind === "outro" ? "No subtitle" : ""}
                 />
               </label>
               <label className="field">
@@ -101,17 +140,19 @@ export function ScriptEditor({ tutorialId, script, outdated, disabled, onSaved, 
         })}
       </div>
       {dirty ? (
-        <div className="controls end">
+        <div className="save-bar">
+          <span className="unsaved">Unsaved changes</span>
           <button
+            type="button"
             onClick={() => {
               setSegments(script.segments);
               setDirty(false);
             }}
             disabled={saving}
           >
-            Undo
+            Discard
           </button>
-          <button className="primary" onClick={() => void onSave()} disabled={disabled || saving}>
+          <button type="button" className="primary" onClick={() => void onSave()} disabled={disabled || saving} title="Ctrl+S">
             {saving ? "Saving…" : "Save Script"}
           </button>
         </div>

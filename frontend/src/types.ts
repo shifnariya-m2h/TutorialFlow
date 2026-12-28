@@ -4,6 +4,7 @@ export type {
   Activity,
   Analysis,
   Job,
+  JobKind,
   Script,
   ScriptMode,
   ScriptSegment,

@@ -131,6 +131,10 @@ export function stopRecording() {
   return postJson<Tutorial>("/api/recorder/stop");
 }
 
+export function cancelRecording() {
+  return postJson<RecorderStatus>("/api/recorder/cancel");
+}
+
 // ---- Generate Script, then Create Video ----
 
 export function prepareScript(id: string, mode: ScriptMode) {

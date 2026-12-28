@@ -34,7 +34,10 @@ export function VoicePicker({ voices, speeds, voice, speed, disabled, onChange }
 
   return (
     <div>
-      <p className="note small">Kokoro runs on this computer. The first preview loads the voice model (a few seconds).</p>
+      <p className="note small" style={{ marginTop: 0 }}>
+        Voices run on this computer. The first sample takes a few seconds while the voice model loads. A new voice or
+        speed is used the next time you create or update the video.
+      </p>
       {error ? <p className="banner error">{error}</p> : null}
       <div className="voice-grid">
         {voices.map((option) => (
@@ -54,13 +57,16 @@ export function VoicePicker({ voices, speeds, voice, speed, disabled, onChange }
             </span>
             <button
               type="button"
+              className="small"
               onClick={(event) => {
                 event.preventDefault();
                 preview(option.id);
               }}
               disabled={Boolean(loading)}
+              aria-label={`Play a sample of ${option.label}`}
             >
-              {loading === option.id ? "Loading…" : "▶ Preview"}
+              {loading === option.id ? <span className="spinner" aria-hidden="true" /> : <span aria-hidden="true">▶</span>}
+              Sample
             </button>
           </label>
         ))}

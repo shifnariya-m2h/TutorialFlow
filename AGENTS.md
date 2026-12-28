@@ -10,7 +10,7 @@ Workflow on one page (`frontend/src/pages/TutorialPage.tsx`), all in `services/p
 
 1. **Record** (Recording page).
 2. **Generate Script** (`POST /api/tutorials/:id/prepare-script`, `mode: "full" | "rewrite"`): analyses the recording if needed, then writes the script. Status ends at `script_ready`. No voice or video yet.
-3. **Edit the script** (and optionally steps, name, voice; default voice Heart / `af_heart`). **Rewrite Script** writes new lines from saved steps; **Start Over** re-analyses.
+3. **Edit the script** (and optionally steps, name, voice; default voice Heart / `af_heart`). Saving steps updates the script in place (`scriptWriter.ts` `syncScriptToSteps`: removed steps' lines dropped, "Step N:" subtitles renumbered and renamed, narration kept). **Rewrite Script** writes all lines again from saved steps; **Start Over** re-analyses.
 4. **Create Video** (`POST /api/tutorials/:id/create-video`): approves the saved script, records the voice and renders. Blocked while script edits are unsaved or the script is older than the steps. Later it shows as **Update Video** and only redoes changed lines.
 
 The How it works page (`pages/HowItWorksPage.tsx`) explains this flow to users; keep it in sync when the flow changes.
@@ -32,7 +32,7 @@ Phases 1–5 are built. **Phase 6 — testing and refinement** is next (see `doc
 
 ## Pipeline
 
-1. **Record** (`services/browserRecorder.ts`): Chrome via `puppeteer-core`, CDP screencast (no OS cursor), injected `pointerdown` listener (position, control label, control kind, path) and main-frame navigation (URL path, title). Output: `original.mp4`, `clicks.json`, `navigation.json`. A new take deletes everything derived from the old one.
+1. **Record** (`services/browserRecorder.ts`): Chrome via `puppeteer-core`, CDP screencast (no OS cursor), injected `pointerdown` listener (position, control label, control kind, path) and main-frame navigation (URL path, title). Output: `original.mp4`, `clicks.json`, `navigation.json`. A new take deletes everything derived from the old one when it is stopped; cancelling a take (`POST /api/recorder/cancel`) discards its frames and keeps the previous recording.
 2. **Analyse** (`services/analysis/`): screen-change detection on small grayscale frames, OCR (tesseract.js, 2× upscale) on settled frames and before unlabelled clicks, then `activityBuilder.ts` turns clicks + navigation into activities and steps. Page names come from URL paths, not OCR (too noisy, and headings contain personal names). Output: `analysis.json`. User can rename, confirm or remove steps.
 3. **Script** (`services/scriptWriter.ts`, `services/ai/`): provider gets step text only (`ScriptRequest`). `mockProvider` (offline templates) unless `GEMINI_API_KEY` is set, then `geminiProvider` (text-only JSON). Output: `script.json` (intro, one segment per step, outro). Editing clears approval.
 4. **Voice** (`services/voice.ts`, `services/tts.ts`): kokoro-js in Node, one WAV per segment in `audio/`. Each clip stores a hash of voice + speed + text, so only changed segments are regenerated. Requires an approved script.
@@ -88,7 +88,9 @@ npx tsx scripts/run-analysis.ts <id>    # analysis only, prints frames/activitie
 
 | Task | Location |
 | --- | --- |
-| UI pages | `frontend/src/pages/` (`TutorialPage.tsx` = the workflow, `HowItWorksPage.tsx` = user guide) |
+| UI pages | `frontend/src/pages/` (`LandingPage.tsx` = `/`, `DashboardPage.tsx` = Tutorials list at `/tutorials`, `TutorialPage.tsx` = the workflow, `HowItWorksPage.tsx` = user guide) |
+| Design tokens, all styles | `frontend/src/index.css` (CSS variables at the top) |
+| Toasts, menus, status badge, inline rename | `frontend/src/components/` (`Toast.tsx`, `Menu.tsx`, `StatusBadge.tsx`, `EditableTitle.tsx`); status tone / next-step text in `lib/status.ts` |
 | Brand / header | `frontend/src/components/Layout.tsx`, `frontend/index.html` |
 | Step / script / voice editors | `frontend/src/components/editors/` |
 | Progress bar | `frontend/src/components/JobProgress.tsx` |

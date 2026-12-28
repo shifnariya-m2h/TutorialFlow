@@ -21,7 +21,7 @@ Frontend (:5174) ──HTTP──► Backend (:3001) ──CDP (:9333)──► 
 
 ## Frontend
 
-Pages: Dashboard, Recording, Tutorial (progress strip, preview/final video, Generate Script, Script editor with Rewrite Script / Start Over, Create Video panel with voice picker, collapsible Steps and Name), History, How it works. `useTutorial` polls while `tutorial.job` is set. Old per-stage URLs redirect to `/tutorial/:id`.
+Pages: Landing (`/`), Tutorials (`/tutorials`, `DashboardPage`: search, status filter, row menu; `/history` redirects here), Recording, Tutorial workspace, How it works. The Tutorial workspace has a sticky header (inline rename, status, one primary action that follows the stage, a More menu with Record again / Download original / Start over), the video on the left and Script / Steps / Voice tabs on the right. Editors stay mounted across tabs, show a sticky save bar when dirty and save with Ctrl+S. Shared UI: `Toast`, `Menu`, `StatusBadge`, `EditableTitle`, `lib/status.ts`, `hooks/useSaveShortcut.ts`; design tokens are CSS variables at the top of `index.css`. `useTutorial` polls while `tutorial.job` is set. Old per-stage URLs redirect to `/tutorial/:id`.
 
 ## Backend
 

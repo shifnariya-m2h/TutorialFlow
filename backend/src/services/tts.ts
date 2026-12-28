@@ -13,7 +13,8 @@ let queue: Promise<unknown> = Promise.resolve();
 function loadModel() {
   if (!model) {
     env.cacheDir = path.join(config.dataDir, "models");
-    model = KokoroTTS.from_pretrained(MODEL_ID, { dtype: "q8", device: "cpu" }).catch((err: unknown) => {
+    // fp32 is about 3x faster than q8 on CPU (onnxruntime has no fast int8 path for this model).
+    model = KokoroTTS.from_pretrained(MODEL_ID, { dtype: "fp32", device: "cpu" }).catch((err: unknown) => {
       model = null;
       throw new Error(`Could not load the Kokoro voice model. ${err instanceof Error ? err.message : ""}`.trim());
     });
@@ -37,7 +38,10 @@ export interface SpeechAudio {
   sampleRate: number;
 }
 
-/** Generates speech for one narration segment. Calls are serialised (one CPU model). */
+/**
+ * Generates speech for one narration segment. Calls are serialised: one generation already runs on every
+ * CPU core, and running several side by side (same model or separate processes) measured slower.
+ */
 export function synthesize(text: string, voice: string, speed: number): Promise<SpeechAudio> {
   const run = async () => {
     const tts = await loadModel();

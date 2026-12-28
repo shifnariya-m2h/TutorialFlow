@@ -9,13 +9,26 @@ interface Props {
   clicks: ClickEvent[];
   showCursor: boolean;
   className?: string;
+  /** Jump to `t` (ms) whenever `key` changes. */
+  seek?: { t: number; key: number } | null;
 }
 
 /** Plays the original recording with the smooth synthetic cursor drawn on top. */
-export function CursorOverlayPlayer({ src, clicks, showCursor, className }: Props) {
+export function CursorOverlayPlayer({ src, clicks, showCursor, className, seek }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const points = useMemo(() => normalizeClicks(clicks), [clicks]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !seek) return;
+    const apply = () => {
+      video.currentTime = Math.max(0, seek.t / 1000 - 0.5);
+      video.pause();
+    };
+    if (video.readyState >= 1) apply();
+    else video.addEventListener("loadedmetadata", apply, { once: true });
+  }, [seek]);
 
   useEffect(() => {
     let frame = 0;

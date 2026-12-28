@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { CursorOverlayPlayer } from "../components/CursorOverlayPlayer";
 import { useRecorderStatus } from "../hooks/useRecorderStatus";
 import {
+  cancelRecording,
   getClicks,
   getSettings,
   getTutorial,
@@ -17,6 +18,8 @@ import {
 import { formatDuration } from "../lib/format";
 import type { ClickEvent, Tutorial } from "../types";
 
+type SaveState = "idle" | "saving" | "saved" | "error";
+
 export function RecordingPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
@@ -25,6 +28,7 @@ export function RecordingPage() {
   const [clicks, setClicks] = useState<ClickEvent[]>([]);
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
+  const [nameState, setNameState] = useState<SaveState>("idle");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showCursor, setShowCursor] = useState(true);
@@ -101,25 +105,53 @@ export function RecordingPage() {
       setClicks(await getClicks(id));
     });
 
+  const onCancel = () => {
+    const kept = tutorial?.recordingFile ? " Your previous recording is kept." : "";
+    if (!window.confirm(`Discard this take? Nothing from it is saved.${kept}`)) return;
+    void run("cancel", async () => {
+      wasRecordingRef.current = false;
+      setStatus(await cancelRecording());
+    });
+  };
+
   const onSave = () =>
     run("save", async () => {
       if (name.trim() && name.trim() !== tutorial?.name) await renameTutorial(id, name.trim());
       navigate(`/tutorial/${id}`);
     });
 
+  /** The name feeds the narration intro, so it is saved as soon as the field loses focus. */
+  async function saveName() {
+    const trimmed = name.trim();
+    if (!tutorial || !trimmed || trimmed === tutorial.name) {
+      if (!trimmed && tutorial) setName(tutorial.name);
+      return;
+    }
+    setNameState("saving");
+    try {
+      setTutorial(await renameTutorial(id, trimmed));
+      setNameState("saved");
+    } catch {
+      setNameState("error");
+    }
+  }
+
   const browserOpen = Boolean(status?.browserOpen);
   const hasRecording = Boolean(tutorial?.recordingFile) && !recording && !building;
   const indicator = recording?.status ?? (building ? "building" : "idle");
+  const recordStep = hasRecording ? "done" : browserOpen ? "current" : "";
 
   return (
     <section>
-      <p className="eyebrow">
-        <Link to="/">Dashboard</Link> · Record module
-      </p>
-      <h1>Record a website module</h1>
+      <nav className="breadcrumb" aria-label="Breadcrumb">
+        <Link to="/tutorials">Tutorials</Link>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">{tutorial?.name ?? "New tutorial"}</span>
+      </nav>
+      <h1>Record your tutorial</h1>
       <p className="lede">
-        AutoTuto opens its own Chrome window and records it without the real mouse cursor. A smooth
-        cursor is generated from your clicks.
+        AutoTuto opens its own Chrome window and records only the page, not your mouse pointer. A smooth cursor is drawn
+        later from your clicks. Typed text is never captured.
       </p>
 
       {error || statusError ? <p className="banner error">{error || statusError}</p> : null}
@@ -133,9 +165,40 @@ export function RecordingPage() {
       <div className="record-grid">
         <div className="panel stack">
           <div>
-            <h2>1. Website</h2>
+            <h2 className="step-title">
+              <span className={`step-badge ${/^Tutorial \d/.test(tutorial?.name ?? "") ? "current" : "done"}`}>1</span> Name
+              the tutorial
+            </h2>
             <label className="field">
-              Website URL
+              <span>
+                Tutorial name{" "}
+                <span className="save-state" aria-live="polite">
+                  {nameState === "saving" ? "Saving…" : nameState === "saved" ? "Saved" : nameState === "error" ? "Not saved" : ""}
+                </span>
+              </span>
+              <input
+                value={name}
+                placeholder="e.g. Add a new user"
+                onChange={(event) => {
+                  setName(event.target.value);
+                  setNameState("idle");
+                }}
+                onBlur={() => void saveName()}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void saveName();
+                }}
+                disabled={!tutorial}
+              />
+              <span className="hint">Describe the task. The video introduction uses this name.</span>
+            </label>
+          </div>
+
+          <div>
+            <h2 className="step-title">
+              <span className={`step-badge ${browserOpen ? "done" : "current"}`}>2</span> Open the website
+            </h2>
+            <label className="field">
+              Website address
               <div className="inline">
                 <input
                   value={url}
@@ -146,23 +209,27 @@ export function RecordingPage() {
                     if (event.key === "Enter") void onOpen();
                   }}
                 />
-                <button onClick={() => void onOpen()} disabled={!url.trim() || busy !== null || Boolean(recording) || building}>
+                <button
+                  className={browserOpen ? "" : "primary"}
+                  onClick={() => void onOpen()}
+                  disabled={!url.trim() || busy !== null || Boolean(recording) || building}
+                >
                   {busy === "open" ? "Opening…" : browserOpen ? "Go" : "Open"}
                 </button>
               </div>
             </label>
             <p className="note small">
-              {browserOpen
-                ? `Recorder window: ${status?.currentUrl}`
-                : "The recorder window is not open yet."}{" "}
-              Sign in inside that window once; it remembers you.
+              {browserOpen ? `Recorder window: ${status?.currentUrl}. ` : "Opens in a separate Chrome window. "}
+              Sign in there once; it remembers you.
             </p>
           </div>
 
           <div>
-            <h2>2. Record</h2>
-            <div className={`rec-indicator ${indicator}`}>
-              <span className="dot" />
+            <h2 className="step-title">
+              <span className={`step-badge ${recordStep}`}>3</span> Record the task
+            </h2>
+            <div className={`rec-indicator ${indicator}`} role="status">
+              <span className="dot" aria-hidden="true" />
               {indicator === "idle" && (browserOpen ? "Ready to record" : "Open the website first")}
               {indicator === "recording" && "Recording"}
               {indicator === "paused" && "Paused"}
@@ -174,11 +241,11 @@ export function RecordingPage() {
             <div className="controls">
               {!recording && !building ? (
                 <button
-                  className="primary"
+                  className={browserOpen && !hasRecording ? "primary" : ""}
                   onClick={() => void onStart()}
                   disabled={!browserOpen || busy !== null || Boolean(otherRecording)}
                 >
-                  {busy === "start" ? "Starting…" : tutorial?.recordingFile ? "Retake" : "Start Recording"}
+                  {busy === "start" ? "Starting…" : tutorial?.recordingFile ? "Record Again" : "Start Recording"}
                 </button>
               ) : null}
               {recording?.status === "recording" ? (
@@ -192,13 +259,20 @@ export function RecordingPage() {
                 </button>
               ) : null}
               {recording ? (
-                <button className="danger" onClick={() => void onStop()} disabled={busy !== null}>
-                  Stop Recording
-                </button>
+                <>
+                  <button className="primary" onClick={() => void onStop()} disabled={busy !== null}>
+                    Stop Recording
+                  </button>
+                  <button className="danger" onClick={() => void onCancel()} disabled={busy !== null}>
+                    {busy === "cancel" ? "Cancelling…" : "Cancel Recording"}
+                  </button>
+                </>
               ) : null}
             </div>
             <p className="note small">
-              Start brings the recorder window to the front. Switch back here to pause or stop.
+              {tutorial?.recordingFile && !recording
+                ? "Recording again replaces the current take and everything made from it."
+                : "Start brings the recorder window to the front. Switch back here to pause, stop or cancel."}
             </p>
           </div>
         </div>
@@ -216,22 +290,18 @@ export function RecordingPage() {
           {hasRecording && tutorial ? (
             <>
               <CursorOverlayPlayer src={recordingUrl(tutorial)} clicks={clicks} showCursor={showCursor} />
-              <p className="note small">{clicks.length} clicks captured.</p>
-              <div className="save-box">
-                <label className="field">
-                  Tutorial name
-                  <input value={name} onChange={(event) => setName(event.target.value)} />
-                </label>
-                <div className="controls">
-                  <button className="primary" onClick={() => void onSave()} disabled={busy !== null}>
-                    Save and Continue
-                  </button>
-                </div>
+              <p className="note small">
+                {formatDuration(tutorial.durationMs)} recorded · {clicks.length} clicks captured.
+              </p>
+              <div className="controls">
+                <button className="primary" onClick={() => void onSave()} disabled={busy !== null}>
+                  Continue to Script →
+                </button>
               </div>
             </>
           ) : (
             <div className="preview placeholder">
-              {building ? "Building the video…" : "The recording preview will appear here."}
+              {building ? "Building the video…" : "Your recording appears here after you stop."}
             </div>
           )}
         </div>

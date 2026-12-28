@@ -398,6 +398,18 @@ export function stopRecording() {
   return finishRecording();
 }
 
+/** Discards the take in progress. The tutorial's previous recording, if any, is kept as it was. */
+export async function cancelRecording() {
+  const rec = recording;
+  if (!rec) throw new Error("No recording in progress.");
+  recording = null;
+  lastError = null;
+  await cdp?.send("Page.stopScreencast").catch(() => undefined);
+  await Promise.all(rec.pendingWrites);
+  await fs.rm(rec.framesDir, { recursive: true, force: true });
+  return getStatus();
+}
+
 export async function closeRecorder() {
   if (recording) throw new Error("Stop the recording before closing the recorder window.");
   await browser?.close().catch(() => undefined);

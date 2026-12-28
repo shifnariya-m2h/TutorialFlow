@@ -1,8 +1,11 @@
 import { Link } from "react-router-dom";
 import { finalVideoUrl } from "../lib/api";
-import { formatDate, formatDuration } from "../lib/format";
+import { formatDuration, formatRelativeDate } from "../lib/format";
 import { nextRoute } from "../lib/stages";
-import { STATUS_LABELS, type Tutorial } from "../types";
+import { nextStepText } from "../lib/status";
+import type { Tutorial } from "../types";
+import { Menu } from "./Menu";
+import { StatusBadge } from "./StatusBadge";
 
 interface Props {
   tutorials: Tutorial[];
@@ -12,26 +15,74 @@ interface Props {
 export function TutorialList({ tutorials, onDelete }: Props) {
   return (
     <ul className="tutorial-list">
-      {tutorials.map((tutorial) => (
-        <li key={tutorial.id}>
-          <div>
-            <strong>{tutorial.name}</strong>
-            <span>
-              {formatDate(tutorial.createdAt)} · {formatDuration(tutorial.durationMs)} · {tutorial.clickCount} clicks
-            </span>
+      {tutorials.map((tutorial) => {
+        const ready = tutorial.stage.hasFinal && !tutorial.job;
+        const openLabel = tutorial.recordingFile ? "Open" : "Record";
+        return (
+          <li key={tutorial.id}>
+            <div className="grow">
+              <Link className="tutorial-name" to={nextRoute(tutorial)}>
+                {tutorial.name}
+              </Link>
+              <span className="tutorial-meta">
+                {formatRelativeDate(tutorial.createdAt)} · {formatDuration(tutorial.durationMs)} · {tutorial.clickCount}{" "}
+                clicks
+              </span>
+            </div>
+            <span className="tutorial-next">{nextStepText(tutorial)}</span>
+            <StatusBadge tutorial={tutorial} />
+            <div className="row-actions">
+              <Link className="button small" to={nextRoute(tutorial)}>
+                {openLabel}
+              </Link>
+              <Menu label="More" className="small ghost">
+                {(close) => (
+                  <>
+                    {ready ? (
+                      <a className="button menu-item" href={finalVideoUrl(tutorial, true)} onClick={close}>
+                        Download MP4
+                      </a>
+                    ) : null}
+                    <Link className="button menu-item" to={`/record/${tutorial.id}`}>
+                      {tutorial.recordingFile ? "Record again" : "Record"}
+                    </Link>
+                    {onDelete ? (
+                      <>
+                        <div className="menu-separator" />
+                        <button
+                          type="button"
+                          className="menu-item danger-text"
+                          onClick={() => {
+                            close();
+                            onDelete(tutorial);
+                          }}
+                          disabled={Boolean(tutorial.job)}
+                        >
+                          Delete…
+                        </button>
+                      </>
+                    ) : null}
+                  </>
+                )}
+              </Menu>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function TutorialListSkeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <ul className="tutorial-list" aria-busy="true" aria-label="Loading tutorials">
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i}>
+          <div className="grow">
+            <div className="skeleton skeleton-line" style={{ width: "45%" }} />
+            <div className="skeleton skeleton-line" style={{ width: "28%" }} />
           </div>
-          <div className="row-actions">
-            <span className={`status status-${tutorial.status}`}>
-              {tutorial.job ? `${STATUS_LABELS[tutorial.status]} ${Math.round(tutorial.job.progress * 100)}%` : STATUS_LABELS[tutorial.status]}
-            </span>
-            <Link to={nextRoute(tutorial)}>{tutorial.status === "draft" ? "Record" : "Open"}</Link>
-            {tutorial.stage.hasFinal ? <a href={finalVideoUrl(tutorial, true)}>Download</a> : null}
-            {onDelete ? (
-              <button className="linkish danger-text" onClick={() => onDelete(tutorial)}>
-                Delete
-              </button>
-            ) : null}
-          </div>
+          <div className="skeleton skeleton-line" style={{ width: 90 }} />
         </li>
       ))}
     </ul>

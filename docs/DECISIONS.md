@@ -14,7 +14,7 @@ These override conflicting lines in the original PRD.
 | Analysis | Local: change detection + OCR + clicks + URL navigation. Page names come from URL paths (site root `/` = Home), not OCR. |
 | Subtitles | Small step subtitles burned into the final video, taken from the script segment subtitles (editable in the script editor). |
 | Sync | Narration starts ~0.9 s before its step's action. If narration would overlap the next step, the video holds a frame instead of cutting. The cursor keeps moving during holds. |
-| Voice engine | Kokoro in Node (`kokoro-js`, q8, CPU). Python fallback (3.11–3.12) only if Node stops working. |
+| Voice engine | Kokoro in Node (`kokoro-js`, fp32, CPU). fp32 measured about 3× faster than q8 here. One generation already uses every core, so lines are made one at a time; parallel processes measured slower. Python fallback (3.11–3.12) only if Node stops working. |
 | Gemini | Optional (`GEMINI_API_KEY`, `GEMINI_MODEL` in `backend/.env`). Without a key the offline template writer is used. |
 | Gemini payload | Step text only (titles, field names, button labels, page names). No frames, no OCR dumps, no typed values. |
 | FFmpeg | Bundled via `@ffmpeg-installer/ffmpeg` (2018 build; has `tpad`, `loop`, `drawtext`). No manual install. |

@@ -1,21 +1,25 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 
 export function Layout() {
+  const { pathname } = useLocation();
+  const inTutorials = ["/tutorials", "/record/", "/tutorial/"].some((prefix) => pathname.startsWith(prefix));
+
   return (
     <div className="app-shell">
       <header className="topbar">
-        <NavLink to="/" className="brand">
-          <span className="brand-mark">AT</span>
+        <NavLink to="/" className="brand" aria-label="AutoTuto home">
+          <span className="brand-mark" aria-hidden="true">
+            AT
+          </span>
           <span>
             <strong>AutoTuto</strong>
             <small>Narrated tutorials from a recording</small>
           </span>
         </NavLink>
-        <nav>
-          <NavLink to="/" end>
-            Dashboard
+        <nav aria-label="Main">
+          <NavLink to="/tutorials" className={inTutorials ? "active" : ""} aria-current={inTutorials ? "page" : undefined}>
+            Tutorials
           </NavLink>
-          <NavLink to="/history">History</NavLink>
           <NavLink to="/how-it-works">How it works</NavLink>
         </nav>
       </header>

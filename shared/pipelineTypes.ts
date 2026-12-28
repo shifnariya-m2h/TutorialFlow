@@ -59,6 +59,20 @@ export interface ScriptSegment {
   narration: string;
 }
 
+const STEP_PREFIX = /^Step \d+:\s*/;
+
+/** Keeps the "Step N:" subtitle prefixes in order after steps are removed. Custom subtitles are left alone. */
+export function renumberStepSubtitles<T extends Pick<ScriptSegment, "kind" | "subtitle">>(segments: T[]): T[] {
+  let n = 0;
+  return segments.map((segment) => {
+    if (segment.kind !== "step") return segment;
+    n += 1;
+    return STEP_PREFIX.test(segment.subtitle)
+      ? { ...segment, subtitle: segment.subtitle.replace(STEP_PREFIX, `Step ${n}: `) }
+      : segment;
+  });
+}
+
 export interface Script {
   createdAt: string;
   updatedAt: string;

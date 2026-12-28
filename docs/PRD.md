@@ -12,9 +12,8 @@ Record → Analyse → Generate Script → Review → Generate Voice → Synchro
 
 ## Phase 1 screens
 
-1. Dashboard — new tutorial, recent items, status, preview
+1. Tutorials — new tutorial, all recordings with status, search, filter, download, delete
 2. Recording — tab capture, timer, pause/resume/stop, retake, save
-3. History — previous recordings, preview, delete
 
 ## Recording rules
 

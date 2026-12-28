@@ -14,7 +14,7 @@ import {
 import type { ReportProgress } from "./jobs.js";
 import { encodeWav, synthesize } from "./tts.js";
 
-const PREVIEW_TEXT = "Hello! I will guide you through this tutorial, one step at a time.";
+const PREVIEW_TEXT = "Hi! I'll be your guide.";
 
 export function assertVoice(voice: string, speed: number) {
   if (!VOICES.some((option) => option.id === voice)) throw new Error("Unknown voice.");
@@ -89,7 +89,7 @@ export async function regenerateSegment(id: string, segmentId: string) {
 /** Short sample per voice, generated once and cached. */
 export async function voicePreviewPath(voice: string) {
   assertVoice(voice, 1);
-  const file = path.join(config.dataDir, "voice-previews", `${voice}.wav`);
+  const file = path.join(config.dataDir, "voice-previews", `${voice}-${narrationHash(voice, 1, PREVIEW_TEXT).slice(0, 8)}.wav`);
   try {
     await fs.access(file);
   } catch {

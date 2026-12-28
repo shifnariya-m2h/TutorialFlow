@@ -1,4 +1,10 @@
-import type { Script, ScriptSegment, Step } from "../../../shared/pipelineTypes.js";
+import {
+  renumberStepSubtitles,
+  type Analysis,
+  type Script,
+  type ScriptSegment,
+  type Step,
+} from "../../../shared/pipelineTypes.js";
 import { getScriptProvider, mockProvider, type ScriptDraft } from "./ai/index.js";
 import { readAnalysis, readScript, writeScript } from "./artifacts.js";
 import { readTutorial } from "./storage.js";
@@ -89,6 +95,37 @@ export async function generateScript(id: string): Promise<Script> {
   };
   await writeScript(id, script);
   return script;
+}
+
+/**
+ * After the steps are saved: drops the lines of removed steps, renumbers "Step N:" subtitles and applies renamed
+ * step titles. Narration edits are kept. A script that was already out of date is left for Rewrite Script.
+ */
+export async function syncScriptToSteps(id: string, previous: Analysis, analysis: Analysis): Promise<Script | null> {
+  const script = await readScript(id);
+  if (!script || script.analysisUpdatedAt !== previous.updatedAt) return null;
+  const steps = new Map(analysis.steps.map((step) => [step.id, step]));
+  const oldTitles = new Map(previous.steps.map((step) => [step.id, step.title]));
+
+  const kept = script.segments.filter((segment) => segment.kind !== "step" || steps.has(segment.stepId ?? ""));
+  const segments = renumberStepSubtitles(
+    kept.map((segment) => {
+      const step = segment.kind === "step" ? steps.get(segment.stepId ?? "") : undefined;
+      const match = segment.subtitle.match(/^(Step \d+:\s*)(.*)$/);
+      if (!step || !match || match[2] !== oldTitles.get(step.id)) return segment;
+      return { ...segment, subtitle: `${match[1]}${step.title}` };
+    }),
+  );
+
+  const changed = JSON.stringify(segments) !== JSON.stringify(script.segments);
+  const synced: Script = {
+    ...script,
+    segments,
+    analysisUpdatedAt: analysis.updatedAt,
+    ...(changed ? { approved: false, approvedAt: null, updatedAt: new Date().toISOString() } : {}),
+  };
+  await writeScript(id, synced);
+  return synced;
 }
 
 export async function approveScript(id: string): Promise<Script> {

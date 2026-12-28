@@ -14,7 +14,7 @@ import {
 import { jobFor, startJob } from "../services/jobs.js";
 import { renderFinalVideo } from "../services/render/finalRenderer.js";
 import { createVideo, prepareScript } from "../services/pipelineTasks.js";
-import { approveScript, generateScript } from "../services/scriptWriter.js";
+import { approveScript, generateScript, syncScriptToSteps } from "../services/scriptWriter.js";
 import { updateTutorial } from "../services/storage.js";
 import { assertVoice, generateVoice, regenerateSegment } from "../services/voice.js";
 import { handle, HttpError, sendMedia } from "./http.js";
@@ -97,7 +97,7 @@ pipelineRouter.get(
   }),
 );
 
-/** Saves reviewed steps: edited titles, resolved "uncertain" flags, removed steps. */
+/** Saves reviewed steps: edited titles, resolved "uncertain" flags, removed steps. The script follows along. */
 pipelineRouter.put(
   "/:id/analysis/steps",
   handle(async (req, res) => {
@@ -120,7 +120,8 @@ pipelineRouter.put(
     });
     const saved = { ...analysis, steps, updatedAt: new Date().toISOString() };
     await writeAnalysis(tutorial.id, saved);
-    await updateTutorial(tutorial.id, { status: "analysed", error: null });
+    const script = await syncScriptToSteps(tutorial.id, analysis, saved);
+    await updateTutorial(tutorial.id, { status: script ? "script_ready" : "analysed", error: null });
     res.json(saved);
   }),
 );

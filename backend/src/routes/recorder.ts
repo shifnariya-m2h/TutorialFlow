@@ -1,5 +1,6 @@
 import { Router, type Response } from "express";
 import {
+  cancelRecording,
   closeRecorder,
   getStatus,
   openSite,
@@ -32,4 +33,5 @@ recorderRouter.post("/start", (req, res) =>
 recorderRouter.post("/pause", (_req, res) => respond(res, pauseRecording));
 recorderRouter.post("/resume", (_req, res) => respond(res, resumeRecording));
 recorderRouter.post("/stop", (_req, res) => respond(res, stopRecording));
+recorderRouter.post("/cancel", (_req, res) => respond(res, cancelRecording));
 recorderRouter.post("/close", (_req, res) => respond(res, closeRecorder));
