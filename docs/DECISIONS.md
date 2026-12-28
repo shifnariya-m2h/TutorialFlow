@@ -4,7 +4,7 @@ These override conflicting lines in the original PRD.
 
 | Topic | Decision |
 | --- | --- |
-| Product | **AutoTuto**, a standalone product for any website. OfficeKit is only the test site. UI, scripts and voice previews use generic wording. |
+| Product | **TutorialFlow**, a standalone product for any website. OfficeKit is only the test site. UI, scripts and voice previews use generic wording. |
 | Tutorial app ports | Frontend `5174`, backend `3001`. OfficeKit (test site) stays on `5173`. |
 | Site to record | Entered as a URL in the app. It can change. The last URL is remembered and saved per tutorial. |
 | Recording method | The app opens its own Chrome window (puppeteer-core, dedicated profile) and records it with the DevTools screencast. Tab sharing (`getDisplayMedia`) was dropped because Chrome always bakes the real cursor into it. |
@@ -18,7 +18,8 @@ These override conflicting lines in the original PRD.
 | Gemini | Optional (`GEMINI_API_KEY`, `GEMINI_MODEL` in `backend/.env`). Without a key the offline template writer is used. |
 | Gemini payload | Step text only (titles, field names, button labels, page names). No frames, no OCR dumps, no typed values. |
 | FFmpeg | Bundled via `@ffmpeg-installer/ffmpeg` (2018 build; has `tpad`, `loop`, `drawtext`). No manual install. |
-| Storage | Local files only. `original.mp4` is always kept. A new take deletes analysis, script, voice and rendered videos. |
+| Storage | Local files only. `original.mp4` is always kept. A new take deletes analysis, screen text, motion, script, voice and rendered videos when it is stopped; a cancelled take is discarded and the previous recording stays. |
+| Personal details | Detected locally from OCR and blurred by default, per-tutorial switch and review list. Details are also replaced in the script and Gemini input. Blur boxes follow moving text. See Privacy below. |
 | Workflow | One page per tutorial with two buttons. **Generate Script** analyses and writes the script, then stops so the user can edit it. **Create Video** (approves the saved script) records the voice and renders. Later edits use **Update Video**. Default voice: Heart (`af_heart`). A How it works page explains the flow. |
 | Auth | None in v1. |
 

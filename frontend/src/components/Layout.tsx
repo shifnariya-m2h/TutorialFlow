@@ -7,12 +7,12 @@ export function Layout() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <NavLink to="/" className="brand" aria-label="AutoTuto home">
+        <NavLink to="/" className="brand" aria-label="TutorialFlow home">
           <span className="brand-mark" aria-hidden="true">
-            AT
+            TF
           </span>
           <span>
-            <strong>AutoTuto</strong>
+            <strong>TutorialFlow</strong>
             <small>Narrated tutorials from a recording</small>
           </span>
         </NavLink>

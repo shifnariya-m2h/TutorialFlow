@@ -5,7 +5,7 @@ import { useNewTutorial } from "../hooks/useNewTutorial";
 const FEATURES = [
   {
     title: "Record any website",
-    text: "Use the site as you normally would. AutoTuto captures the page and your clicks, never what you type.",
+    text: "Use the site as you normally would. TutorialFlow captures the page and your clicks, never what you type.",
   },
   {
     title: "Script written for you",
@@ -70,7 +70,7 @@ export function LandingPage() {
           <p className="eyebrow">Tutorial videos without editing</p>
           <h1>Record a task once. Get a narrated tutorial video.</h1>
           <p className="lede">
-            AutoTuto watches you use any website, writes the script, then adds a natural voice, a smooth cursor and step
+            TutorialFlow watches you use any website, writes the script, then adds a natural voice, a smooth cursor and step
             subtitles. You get an MP4 ready to share.
           </p>
           {error ? (

@@ -12,6 +12,9 @@ Frontend (:5174) ──HTTP──► Backend (:3001) ──CDP (:9333)──► 
                        clicks.json       t, x, y, viewport, label, kind, path
                        navigation.json   t, url (origin+path), title
                        analysis.json     OCR summaries, activities, steps
+                       screen-text.json  OCR words with boxes per frame, screen changes
+                       motion.json       per-frame tile movement (lets blur boxes follow moving text)
+                       privacy.json      hide switch + personal-detail list (auto-found and user-added)
                        script.json       segments (subtitle + narration), approval
                        voice.json        voice, speed, per-segment clip + text hash
                        audio/*.wav       narration clips
@@ -21,23 +24,24 @@ Frontend (:5174) ──HTTP──► Backend (:3001) ──CDP (:9333)──► 
 
 ## Frontend
 
-Pages: Landing (`/`), Tutorials (`/tutorials`, `DashboardPage`: search, status filter, row menu; `/history` redirects here), Recording, Tutorial workspace, How it works. The Tutorial workspace has a sticky header (inline rename, status, one primary action that follows the stage, a More menu with Record again / Download original / Start over), the video on the left and Script / Steps / Voice tabs on the right. Editors stay mounted across tabs, show a sticky save bar when dirty and save with Ctrl+S. Shared UI: `Toast`, `Menu`, `StatusBadge`, `EditableTitle`, `lib/status.ts`, `hooks/useSaveShortcut.ts`; design tokens are CSS variables at the top of `index.css`. `useTutorial` polls while `tutorial.job` is set. Old per-stage URLs redirect to `/tutorial/:id`.
+Pages: Landing (`/`), Tutorials (`/tutorials`, `DashboardPage`: search, status filter, row menu; `/history` redirects here), Recording (open site, start / pause / resume / stop / cancel), Tutorial workspace, How it works. The Tutorial workspace has a sticky header (inline rename, status, one primary action that follows the stage, a More menu with Record again / Download original / Start over), the video on the left (final video or the recording with cursor and blur preview) and Script / Steps / Privacy / Voice tabs on the right. Editors stay mounted across tabs, show a sticky save bar when dirty and save with Ctrl+S; Create Video is blocked while any editor has unsaved changes. Shared UI: `Toast`, `Menu`, `StatusBadge`, `EditableTitle`, `lib/status.ts`, `hooks/useSaveShortcut.ts`; design tokens are CSS variables at the top of `index.css`. `useTutorial` polls while `tutorial.job` is set. Old per-stage URLs redirect to `/tutorial/:id`.
 
 ## Backend
 
 - `routes/tutorials.ts` — CRUD, media streaming, clicks. Tutorial responses include `job` and `stage` (which artifacts exist / are outdated).
-- `routes/pipeline.ts` — `prepare-script` and `create-video` (used by the UI), plus per-stage analyse, steps, script, approve, voice, segment regenerate, render, final video.
+- `routes/pipeline.ts` — `prepare-script` and `create-video` (used by the UI), `privacy` (GET / PUT), steps and script saves, plus per-stage analyse, script generate / approve, voice, segment regenerate, render, final video.
+- `routes/recorder.ts` — open URL, start, pause, resume, stop, cancel, close, status.
+- `routes/voices.ts` — voice list, cached voice previews. `routes/settings.ts` — remembered site URL.
 - `services/pipelineTasks.ts` — `prepareScript` (analyse if needed + write script) and `createVideo` (approve + voice + render).
-- `services/files.ts` — `replaceFile`, a rename that retries while Windows locks the target.
-- `routes/voices.ts` — voice list, cached voice previews.
-- `routes/recorder.ts` — open URL, start, pause, resume, stop, status.
-- `services/analysis/` — `sceneDetector`, `ocr`, `activityBuilder` (pure), `index` (orchestration).
+- `services/analysis/` — `sceneDetector`, `ocr` (words with boxes), `motion` (tile movement, runs alongside OCR), `activityBuilder` (pure), `index` (orchestration).
+- `services/privacy.ts` — personal-detail detection from OCR words, text redaction for the script and Gemini input, blur boxes that follow text using `motion.json`.
 - `services/ai/` — `ScriptProvider` interface, mock and Gemini providers.
-- `services/render/` — `syncPlan` (pure timing), `videoComposer` (FFmpeg graph), `finalRenderer`.
+- `services/render/` — `syncPlan` (pure timing), `videoComposer` (FFmpeg graph: blur mask, holds, subtitles, cursor, narration), `finalRenderer`.
 - `services/jobs.ts` — one background task per tutorial, in-memory progress.
+- `services/files.ts` — `writeJsonFile` and `replaceFile`, a rename that retries while Windows locks the target.
 
 No database. Each tutorial is a folder plus JSON files.
 
 ## Timing
 
-Recording time (ms, pauses removed) is used by frames, clicks, navigation, steps and script segments. The renderer converts recording time to output time with `toOutputTime` after holds are planned.
+Recording time (ms, pauses removed) is used by frames, clicks, navigation, steps, script segments and blur boxes. Blur is applied on the recording timeline before holds, so held frames stay blurred. The renderer converts recording time to output time with `toOutputTime` after holds are planned.

@@ -20,9 +20,17 @@ Kokoro (kokoro-js, local) with six English voices (male/female, American/British
 
 Narration placed on the timeline; the video holds a frame when narration needs more time. Burned-in smooth cursor and step subtitles, narration audio, MP4 download. Original recording untouched.
 
+## After Phase 5 (done)
+
+- Two-button flow on one page: **Generate Script**, then **Create Video** / **Update Video**. Landing and How it works pages.
+- Removing or renaming a step updates the script subtitles in place. Update Video re-records only changed lines.
+- Cancel a take while recording; the previous recording is kept.
+- Privacy: names, emails, phone numbers and ID numbers are found on screen and blurred by default (per-tutorial switch, review list, add missed words). The same details are replaced in the script and in the text sent to Gemini. Blur boxes follow text that scrolls or slides (motion tracking).
+
 ## Phase 6 — Testing and refinement (next)
 
 - Long and short recordings, several modules.
 - Retry paths (kill the server mid-task, bad Gemini key).
 - Sync quality: lead time, gaps, hold placement (`render/syncPlan.ts` → `SYNC_TIMING`).
 - Script wording for more control kinds (tabs, dropdowns, checkboxes).
+- Privacy: detection on more sites and layouts (tables, cards, forms), long scrolling pages.

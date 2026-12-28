@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 
 const STEPS = [
   { title: "Record", text: "Name your tutorial, open the website and do the task once." },
-  { title: "Generate Script", text: "AutoTuto finds each step and writes what the voice will say." },
+  { title: "Generate Script", text: "TutorialFlow finds each step and writes what the voice will say." },
   { title: "Edit", text: "Change any words you like, then click Save." },
   { title: "Create Video", text: "Pick a voice, click Create Video and download the MP4." },
 ];

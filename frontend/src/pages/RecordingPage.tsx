@@ -150,7 +150,7 @@ export function RecordingPage() {
       </nav>
       <h1>Record your tutorial</h1>
       <p className="lede">
-        AutoTuto opens its own Chrome window and records only the page, not your mouse pointer. A smooth cursor is drawn
+        TutorialFlow opens its own Chrome window and records only the page, not your mouse pointer. A smooth cursor is drawn
         later from your clicks. Typed text is never captured.
       </p>
 

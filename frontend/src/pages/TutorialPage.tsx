@@ -131,7 +131,7 @@ export function TutorialPage() {
     return loadError ? (
       <div className="empty-state">
         <h2>This tutorial could not be opened</h2>
-        <p>It may have been deleted, or the AutoTuto server is not running. ({loadError})</p>
+        <p>It may have been deleted, or the TutorialFlow server is not running. ({loadError})</p>
         <Link className="button" to="/tutorials">
           Back to Tutorials
         </Link>
@@ -262,7 +262,7 @@ export function TutorialPage() {
         <div className="empty-state">
           <h2>Generate the script</h2>
           <p>
-            AutoTuto finds the steps in your recording and writes the narration. Nothing is voiced or rendered yet: you
+            TutorialFlow finds the steps in your recording and writes the narration. Nothing is voiced or rendered yet: you
             review and edit the script first.
           </p>
           <div className="controls">

@@ -20,7 +20,7 @@ app.use((req, res, next) => {
   const origin = req.headers.origin;
   const unsafe = req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS";
   if (!LOCAL_HOSTS.has(host) || (unsafe && origin && !config.allowedOrigins.includes(origin))) {
-    res.status(403).json({ error: "Requests are only accepted from the AutoTuto app." });
+    res.status(403).json({ error: "Requests are only accepted from the TutorialFlow app." });
     return;
   }
   next();
@@ -30,7 +30,7 @@ app.use(cors({ origin: config.allowedOrigins }));
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, service: "autotuto-backend" });
+  res.json({ ok: true, service: "tutorialflow-backend" });
 });
 
 app.use("/api/tutorials", tutorialsRouter);
