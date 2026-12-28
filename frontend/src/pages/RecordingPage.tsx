@@ -137,6 +137,7 @@ export function RecordingPage() {
   }
 
   const browserOpen = Boolean(status?.browserOpen);
+  const browserName = status?.browserName ?? "Chrome";
   const hasRecording = Boolean(tutorial?.recordingFile) && !recording && !building;
   const indicator = recording?.status ?? (building ? "building" : "idle");
   const recordStep = hasRecording ? "done" : browserOpen ? "current" : "";
@@ -150,13 +151,15 @@ export function RecordingPage() {
       </nav>
       <h1>Record your tutorial</h1>
       <p className="lede">
-        TutorialFlow opens its own Chrome window and records only the page, not your mouse pointer. A smooth cursor is drawn
-        later from your clicks. Typed text is never captured.
+        TutorialFlow opens its own {browserName} window and records only the page, not your mouse pointer. A smooth cursor
+        is drawn later from your clicks. Typed text is never captured.
       </p>
 
       {error || statusError ? <p className="banner error">{error || statusError}</p> : null}
       {status && !status.chromeFound ? (
-        <p className="banner error">Google Chrome was not found on this computer. Set CHROME_PATH for the backend.</p>
+        <p className="banner error">
+          Google Chrome or Microsoft Edge is needed to record. Install Google Chrome, then restart TutorialFlow.
+        </p>
       ) : null}
       {otherRecording ? (
         <p className="banner error">Another tutorial is recording. Stop it before starting this one.</p>
@@ -219,7 +222,7 @@ export function RecordingPage() {
               </div>
             </label>
             <p className="note small">
-              {browserOpen ? `Recorder window: ${status?.currentUrl}. ` : "Opens in a separate Chrome window. "}
+              {browserOpen ? `Recorder window: ${status?.currentUrl}. ` : `Opens in a separate ${browserName} window. `}
               Sign in there once; it remembers you.
             </p>
           </div>

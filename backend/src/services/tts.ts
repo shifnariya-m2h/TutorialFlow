@@ -1,9 +1,13 @@
 import { env } from "@huggingface/transformers";
 import { KokoroTTS } from "kokoro-js";
+import fs from "node:fs/promises";
 import path from "node:path";
+import type { VoiceModelState } from "../../../shared/pipelineTypes.js";
 import { config } from "../config.js";
 
 const MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
+/** The fp32 weights (about 330 MB) are the last and largest file of the first-use download. */
+const MODEL_FILE = path.join(config.modelsDir, ...MODEL_ID.split("/"), "onnx", "model.onnx");
 const SENTENCE_GAP_MS = 180;
 const MAX_CHUNK_CHARS = 350;
 /** The loaded model holds about 1 GB; free it when no voice work has happened for this long. */
@@ -26,16 +30,75 @@ function scheduleUnload() {
   unloadTimer.unref();
 }
 
+/** 0–1 while the model is being downloaded, otherwise null. */
+let downloadProgress: number | null = null;
+let loadError: string | null = null;
+const downloadListeners = new Set<(fraction: number) => void>();
+
+const modelDownloaded = () => fs.stat(MODEL_FILE).then((stat) => stat.size > 0, () => false);
+
+async function fetchModel() {
+  env.cacheDir = config.modelsDir;
+  const downloading = !(await modelDownloaded());
+  const files = new Map<string, { loaded: number; total: number }>();
+  if (downloading) downloadProgress = 0;
+  loadError = null;
+  try {
+    // fp32 is about 3x faster than q8 on CPU (onnxruntime has no fast int8 path for this model).
+    return await KokoroTTS.from_pretrained(MODEL_ID, {
+      dtype: "fp32",
+      device: "cpu",
+      progress_callback: (info) => {
+        if (!downloading || info.status !== "progress") return;
+        files.set(info.file, { loaded: info.loaded, total: info.total });
+        let loaded = 0;
+        let total = 0;
+        for (const file of files.values()) {
+          loaded += file.loaded;
+          total += file.total;
+        }
+        downloadProgress = total ? loaded / total : 0;
+        for (const listener of downloadListeners) listener(downloadProgress);
+      },
+    });
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : "";
+    loadError = downloading
+      ? `Could not download the voice model. Check your internet connection and try again. ${reason}`.trim()
+      : `Could not load the voice model. ${reason}`.trim();
+    throw new Error(loadError);
+  } finally {
+    downloadProgress = null;
+  }
+}
+
 function loadModel() {
   if (!model) {
-    env.cacheDir = path.join(config.dataDir, "models");
-    // fp32 is about 3x faster than q8 on CPU (onnxruntime has no fast int8 path for this model).
-    model = KokoroTTS.from_pretrained(MODEL_ID, { dtype: "fp32", device: "cpu" }).catch((err: unknown) => {
+    model = fetchModel().catch((err: unknown) => {
       model = null;
-      throw new Error(`Could not load the Kokoro voice model. ${err instanceof Error ? err.message : ""}`.trim());
+      throw err;
     });
   }
   return model;
+}
+
+/** Downloads the model on first use (reporting progress) and loads it. Safe to call while a load is running. */
+export async function loadVoiceModel(onDownload?: (fraction: number) => void) {
+  if (onDownload) downloadListeners.add(onDownload);
+  pending += 1;
+  try {
+    await loadModel();
+  } finally {
+    if (onDownload) downloadListeners.delete(onDownload);
+    pending -= 1;
+    scheduleUnload();
+  }
+}
+
+export async function voiceModelState(): Promise<VoiceModelState> {
+  if (downloadProgress !== null) return { status: "downloading", progress: downloadProgress, error: null };
+  if (await modelDownloaded()) return { status: "ready", progress: 1, error: null };
+  return { status: loadError ? "error" : "missing", progress: 0, error: loadError };
 }
 
 function splitSentences(text: string) {

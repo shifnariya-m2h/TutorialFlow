@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { CURSOR_TIMING, cursorAt, type CursorPoint } from "../../../../shared/cursorPath.js";
 import { CURSOR_STYLE } from "../../../../shared/cursorShape.js";
+import { config } from "../../config.js";
 import { rasterizeCursor } from "../cursorSprite.js";
 import { runFfmpeg } from "../ffmpeg.js";
 import { replaceFile } from "../files.js";
@@ -12,9 +13,8 @@ const FPS = 30;
 const PRESS_LEVELS = 5;
 const OFFSCREEN = -10000;
 
-const FONT_CANDIDATES = ["seguisb.ttf", "segoeui.ttf", "arial.ttf"].map((name) =>
-  path.join(process.env.WINDIR ?? "C:\\Windows", "Fonts", name),
-);
+/** Shipped with the app (SIL Open Font License) so subtitles look the same on every machine. */
+const SUBTITLE_FONT = path.join(config.assetsDir, "fonts", "NotoSans-SemiBold.ttf");
 
 export interface ComposeOptions {
   source: string;
@@ -91,13 +91,9 @@ function baseChain({ video, freezes = [], tailMs = 0 }: ComposeOptions) {
 async function subtitleFilters(options: ComposeOptions) {
   const cues = options.subtitles ?? [];
   if (!cues.length) return [];
-  const font = await (async () => {
-    for (const candidate of FONT_CANDIDATES) {
-      if (await fs.stat(candidate).then(() => true, () => false)) return candidate;
-    }
-    throw new Error("No subtitle font found in the Windows Fonts folder.");
-  })();
-  await fs.copyFile(font, path.join(options.workDir, "font.ttf"));
+  await fs.copyFile(SUBTITLE_FONT, path.join(options.workDir, "font.ttf")).catch(() => {
+    throw new Error("The subtitle font is missing. Reinstall TutorialFlow.");
+  });
 
   const { height } = options.video;
   const fontSize = Math.max(14, Math.round(height * 0.03));

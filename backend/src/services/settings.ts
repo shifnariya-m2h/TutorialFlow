@@ -3,7 +3,7 @@ import { config } from "../config.js";
 import type { Settings } from "../types.js";
 import { writeJsonFile } from "./files.js";
 
-const defaults: Settings = { lastUrl: config.defaultSiteUrl };
+const defaults: Settings = { lastUrl: config.defaultSiteUrl, geminiModel: config.geminiModel };
 
 export async function readSettings(): Promise<Settings> {
   try {

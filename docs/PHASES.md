@@ -27,6 +27,13 @@ Narration placed on the timeline; the video holds a frame when narration needs m
 - Cancel a take while recording; the previous recording is kept.
 - Privacy: names, emails, phone numbers and ID numbers are found on screen and blurred by default (per-tutorial switch, review list, add missed words). The same details are replaced in the script and in the text sent to Gemini. Blur boxes follow text that scrolls or slides (motion tracking).
 
+## Desktop app (done)
+
+- Windows desktop app with Electron (`desktop/`): per-user installer, data in `%LOCALAPPDATA%\TutorialFlow`, backend in a utility process on a free port, clean shutdown (FFmpeg and the recorder browser are stopped), warning before quitting during a recording or task.
+- Settings page: Gemini key (stored encrypted) and model, voice model download with progress and retry, recording browser, data folder.
+- Edge is used when Chrome is not installed. Subtitles use a bundled font.
+- Later: code signing, auto-update, licence notices in the app, macOS.
+
 ## Phase 6 — Testing and refinement (next)
 
 - Long and short recordings, several modules.

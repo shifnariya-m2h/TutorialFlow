@@ -56,4 +56,5 @@ export interface Timeline {
 
 export interface Settings {
   lastUrl: string;
+  geminiModel: string;
 }

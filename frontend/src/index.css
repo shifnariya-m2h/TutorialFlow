@@ -1504,6 +1504,35 @@ section > .banner {
   line-height: 1.6;
 }
 
+/* ---- Settings ---- */
+
+.settings {
+  max-width: 760px;
+}
+
+.settings .panel {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.settings .panel h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.settings .panel p {
+  margin: 0;
+}
+
+.settings .path {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
 /* ---- Landing ---- */
 
 button.large,

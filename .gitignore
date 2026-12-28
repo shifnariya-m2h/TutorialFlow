@@ -7,10 +7,14 @@ dist/
 backend/data/tutorials/**
 !backend/data/tutorials/.gitkeep
 backend/data/settings.json
+backend/data/secrets.json
 backend/data/chrome-profile/
+backend/data/edge-profile/
 backend/data/models/
 backend/data/voice-previews/
 frontend/dist/
+desktop/dist/
+desktop/release/
 *.webm
 *.mp4
 *.wav

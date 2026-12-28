@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createScheduler, createWorker } from "tesseract.js";
@@ -28,7 +29,9 @@ export const OCR_WORKERS = Math.max(1, Math.min(6, Math.floor(os.cpus().length /
 
 export async function createOcr(workers = OCR_WORKERS) {
   const scheduler = createScheduler();
-  const cachePath = path.join(config.dataDir, "models", "tesseract");
+  const cachePath = path.join(config.modelsDir, "tesseract");
+  // Tesseract only caches the language file when the folder exists; otherwise it downloads it on every run.
+  await fs.mkdir(cachePath, { recursive: true });
   const created = await Promise.allSettled(Array.from({ length: workers }, () => createWorker("eng", 1, { cachePath })));
   for (const result of created) if (result.status === "fulfilled") scheduler.addWorker(result.value);
   const failed = created.find((result) => result.status === "rejected");

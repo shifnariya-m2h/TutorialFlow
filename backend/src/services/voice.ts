@@ -12,7 +12,7 @@ import {
   type VoiceTrack,
 } from "./artifacts.js";
 import type { ReportProgress } from "./jobs.js";
-import { encodeWav, synthesize } from "./tts.js";
+import { encodeWav, loadVoiceModel, synthesize } from "./tts.js";
 
 const PREVIEW_TEXT = "Hi! I'll be your guide.";
 
@@ -64,6 +64,9 @@ export async function generateVoice(id: string, voice: string, speed: number, re
   await writeVoiceTrack(id, track);
 
   report(0.02, "Loading the voice model…");
+  await loadVoiceModel((fraction) =>
+    report(0.02, `Downloading the voice model (first time only)… ${Math.round(fraction * 100)}%`),
+  );
   for (const [i, segment] of segments.entries()) {
     const current = track.segments[segment.id];
     if (current?.hash === narrationHash(voice, speed, segment.narration)) {

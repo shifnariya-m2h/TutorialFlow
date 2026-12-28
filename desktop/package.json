@@ -1,0 +1,33 @@
+{
+  "name": "tutorialflow",
+  "productName": "TutorialFlow",
+  "version": "0.1.0",
+  "description": "Turn a screen recording into a narrated tutorial video",
+  "author": "TutorialFlow",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "dist": "node build.mjs && electron-builder --win nsis"
+  },
+  "dependencies": {
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
+    "@huggingface/transformers": "^3.8.1",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "kokoro-js": "^1.2.1",
+    "puppeteer-core": "^26.3.0",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  },
+  "allowScripts": {
+    "electron@45.8.2": true,
+    "esbuild@0.28.2": true
+  }
+}

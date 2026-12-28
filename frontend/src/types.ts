@@ -3,6 +3,7 @@ import type { Job, Stage } from "../../shared/pipelineTypes";
 export type {
   Activity,
   Analysis,
+  AppSettings,
   BlurRegion,
   Job,
   JobKind,
@@ -14,6 +15,7 @@ export type {
   ScriptSegment,
   Stage,
   Step,
+  VoiceModelState,
   VoiceOption,
   VoiceState,
 } from "../../shared/pipelineTypes";
@@ -59,6 +61,7 @@ export interface RecorderStatus {
   browserOpen: boolean;
   currentUrl: string;
   chromeFound: boolean;
+  browserName: "Chrome" | "Edge" | null;
   finishingTutorialId: string | null;
   lastError: string | null;
   recording: {
@@ -68,10 +71,6 @@ export interface RecorderStatus {
     frameCount: number;
     clickCount: number;
   } | null;
-}
-
-export interface Settings {
-  lastUrl: string;
 }
 
 export const STATUS_LABELS: Record<TutorialStatus, string> = {

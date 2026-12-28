@@ -21,6 +21,7 @@ export function Layout() {
             Tutorials
           </NavLink>
           <NavLink to="/how-it-works">How it works</NavLink>
+          <NavLink to="/settings">Settings</NavLink>
         </nav>
       </header>
       <main className="page">

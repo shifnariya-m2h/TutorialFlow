@@ -80,7 +80,7 @@ export async function generateScript(id: string): Promise<Script> {
     })),
   };
 
-  const provider = getScriptProvider();
+  const provider = await getScriptProvider();
   const draft = await provider.write(request);
   // Fill gaps (e.g. a step the AI skipped) so every step has narration.
   const fallback = await mockProvider.write(request);

@@ -162,6 +162,29 @@ export interface PrivacyView {
   regions: BlurRegion[];
 }
 
+/** The Kokoro voice model is downloaded on first use (about 330 MB). */
+export interface VoiceModelState {
+  status: "missing" | "downloading" | "ready" | "error";
+  /** 0–1 while downloading. */
+  progress: number;
+  error: string | null;
+}
+
+/** App settings shown on the Settings page. The Gemini key itself never leaves the backend. */
+export interface AppSettings {
+  lastUrl: string;
+  geminiKeySet: boolean;
+  /** Last four characters of the saved key, so the user can tell which key is in use. */
+  geminiKeyHint: string;
+  geminiModel: string;
+  /** Script writer that Generate Script will use. */
+  scriptProvider: string;
+  dataDir: string;
+  desktop: boolean;
+  browserName: "Chrome" | "Edge" | null;
+  voiceModel: VoiceModelState;
+}
+
 export interface Stage {
   hasRecording: boolean;
   hasAnalysis: boolean;

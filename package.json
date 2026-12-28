@@ -4,9 +4,11 @@
   "version": "0.1.0",
   "description": "TutorialFlow — turn a screen recording into a narrated tutorial video",
   "scripts": {
-    "install:all": "npm install --prefix backend && npm install --prefix frontend",
+    "install:all": "npm install --prefix backend && npm install --prefix frontend && npm install --prefix desktop",
     "dev:backend": "npm run dev --prefix backend",
     "dev:frontend": "npm run dev --prefix frontend",
-    "dev": "node scripts/dev.mjs"
+    "dev": "node scripts/dev.mjs",
+    "desktop": "npm start --prefix desktop",
+    "dist:win": "npm run dist --prefix desktop"
   }
 }

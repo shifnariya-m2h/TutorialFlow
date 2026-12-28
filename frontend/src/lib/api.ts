@@ -1,5 +1,6 @@
 import type {
   Analysis,
+  AppSettings,
   ClickEvent,
   PrivacyItem,
   PrivacyView,
@@ -7,7 +8,6 @@ import type {
   Script,
   ScriptMode,
   ScriptSegment,
-  Settings,
   Step,
   Tutorial,
   VoiceOption,
@@ -98,7 +98,17 @@ export function getClicks(id: string) {
 }
 
 export function getSettings() {
-  return request<Settings>("/api/settings");
+  return request<AppSettings>("/api/settings");
+}
+
+/** `apiKey: ""` removes the saved key; leave it out to keep the current one. */
+export function saveGeminiSettings(changes: { apiKey?: string; model?: string }) {
+  return putJson<AppSettings>("/api/settings/gemini", changes);
+}
+
+/** Starts (or retries) the voice model download; follow progress with `getSettings`. */
+export function downloadVoiceModel() {
+  return postJson<void>("/api/settings/voice-model");
 }
 
 export function getRecorderStatus() {

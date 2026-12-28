@@ -125,7 +125,7 @@ async function connectOrLaunch(): Promise<Browser> {
     });
   } catch {
     if (!config.chromePath) {
-      throw new Error("Google Chrome was not found. Set CHROME_PATH in the backend environment.");
+      throw new Error("Google Chrome or Microsoft Edge is needed to record. Install Google Chrome, then restart TutorialFlow.");
     }
     await fs.mkdir(config.chromeProfileDir, { recursive: true });
     browser = await puppeteer.launch({
@@ -419,12 +419,19 @@ export async function closeRecorder() {
   return getStatus();
 }
 
+/** App shutdown: an unfinished take is discarded and the recorder window closed. */
+export async function shutdownRecorder() {
+  if (recording) await cancelRecording().catch(() => undefined);
+  await browser?.close().catch(() => undefined);
+}
+
 export function getStatus() {
   const open = openPage();
   return {
     browserOpen: Boolean(open),
     currentUrl: open ? open.url() : "",
     chromeFound: Boolean(config.chromePath),
+    browserName: config.browserName,
     finishingTutorialId,
     lastError,
     recording: recording

@@ -69,7 +69,7 @@ export function DashboardPage() {
         <div>
           <h1>Tutorials</h1>
           <p className="lede">
-            Record any website in Chrome. TutorialFlow finds the steps and writes a script for you to edit, then adds a
+            Record any website. TutorialFlow finds the steps and writes a script for you to edit, then adds a
             natural voice, a smooth cursor and step subtitles. <Link to="/how-it-works">How it works</Link>
           </p>
         </div>
@@ -109,7 +109,7 @@ export function DashboardPage() {
         ) : !hasAny ? (
           <div className="empty-state">
             <h2>No tutorials yet</h2>
-            <p>Record a task once in Chrome. TutorialFlow turns it into a narrated video with a smooth cursor and subtitles.</p>
+            <p>Record a task once. TutorialFlow turns it into a narrated video with a smooth cursor and subtitles.</p>
             <div className="controls">
               <button className="primary" onClick={() => void onNewTutorial()} disabled={creating}>
                 Record your first tutorial

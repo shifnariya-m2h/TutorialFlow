@@ -1,12 +1,26 @@
 import ffmpeg from "@ffmpeg-installer/ffmpeg";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
+
+const running = new Set<ChildProcess>();
+
+function startFfmpeg(args: string[], options: { cwd?: string }) {
+  const child = spawn(ffmpeg.path, args, { ...options, windowsHide: true });
+  running.add(child);
+  child.on("close", () => running.delete(child));
+  return child;
+}
+
+/** Ends every FFmpeg process (app shutdown). */
+export function stopAllFfmpeg() {
+  for (const child of running) child.kill();
+}
 
 /** Runs FFmpeg. `onTime` receives the output position (seconds) parsed from progress lines. */
 export function runFfmpeg(args: string[], cwd: string, onTime?: (seconds: number) => void) {
   return new Promise<string>((resolve, reject) => {
-    const child = spawn(ffmpeg.path, args, { cwd, windowsHide: true });
+    const child = startFfmpeg(args, { cwd });
     let stderr = "";
-    child.stderr.on("data", (chunk: Buffer) => {
+    child.stderr!.on("data", (chunk: Buffer) => {
       const text = chunk.toString();
       stderr = (stderr + text).slice(-8000);
       if (onTime) {
@@ -25,9 +39,9 @@ export function runFfmpeg(args: string[], cwd: string, onTime?: (seconds: number
 /** Reads video size and duration from FFmpeg's input summary (no ffprobe is bundled). */
 export async function probeVideo(filePath: string) {
   const output = await new Promise<string>((resolve, reject) => {
-    const child = spawn(ffmpeg.path, ["-hide_banner", "-i", filePath], { windowsHide: true });
+    const child = startFfmpeg(["-hide_banner", "-i", filePath], {});
     let stderr = "";
-    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+    child.stderr!.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
     child.on("error", reject);
     child.on("close", () => resolve(stderr));
   });
@@ -51,8 +65,7 @@ export function streamGrayFrames(
 ) {
   return new Promise<void>((resolve, reject) => {
     const frameBytes = options.width * options.height;
-    const child = spawn(
-      ffmpeg.path,
+    const child = startFfmpeg(
       [
         "-hide_banner",
         "-i",
@@ -65,18 +78,18 @@ export function streamGrayFrames(
         "gray",
         "-",
       ],
-      { windowsHide: true },
+      {},
     );
     let pending = Buffer.alloc(0);
     let index = 0;
-    child.stdout.on("data", (chunk: Buffer) => {
+    child.stdout!.on("data", (chunk: Buffer) => {
       pending = Buffer.concat([pending, chunk]);
       while (pending.length >= frameBytes) {
         onFrame(pending.subarray(0, frameBytes), index++);
         pending = pending.subarray(frameBytes);
       }
     });
-    child.stderr.resume();
+    child.stderr!.resume();
     child.on("error", reject);
     child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`FFmpeg failed (${code}) while reading frames.`))));
   });

@@ -1,0 +1,39 @@
+appId: app.tutorialflow.desktop
+productName: TutorialFlow
+copyright: Copyright © 2026 TutorialFlow
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - main.mjs
+  - package.json
+  - dist/**
+  # Only the Windows build of the voice engine's native runtime is needed, and never the browser runtime.
+  - "!node_modules/onnxruntime-node/bin/napi-v*/{darwin,linux}/**"
+  - "!node_modules/onnxruntime-web/**"
+
+# Plain folders instead of an app.asar archive: FFmpeg, the native voice runtime and the OCR worker threads all load
+# files from node_modules by path.
+asar: false
+# The native modules use Node-API prebuilds that work in Electron as they are.
+npmRebuild: false
+
+win:
+  target:
+    - target: nsis
+      arch: x64
+  icon: build/icon.png
+  # Unsigned for now. To sign, set CSC_LINK / CSC_KEY_PASSWORD (certificate) or add azureSignOptions here.
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: TutorialFlow
+  artifactName: TutorialFlow-Setup-${version}.${ext}
+  # Recordings and models in %LOCALAPPDATA%\TutorialFlow stay when the app is uninstalled.
+  deleteAppDataOnUninstall: false

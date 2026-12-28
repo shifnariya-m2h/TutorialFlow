@@ -9,6 +9,8 @@ const STEPS = [
 
 const GOOD_TO_KNOW = [
   "Everything runs on your computer.",
+  "Scripts are written offline. For more natural wording, add a free Gemini key in Settings; only step text is sent.",
+  "The voices download once (about 330 MB) the first time you create a video.",
   "Typed text and passwords are never recorded.",
   "Names, emails, phone numbers and ID numbers are blurred in the video. Turn this off in the Privacy tab.",
   "Remove or rename a step and the subtitles update by themselves.",
