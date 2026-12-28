@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { randomUUID } from "node:crypto";
 import { DEFAULT_VOICE, type Script, type ScriptMode, type Step } from "../../../shared/pipelineTypes.js";
 import { runAnalysis } from "../services/analysis/index.js";
 import {
@@ -144,6 +145,43 @@ pipelineRouter.put(
     const script = await syncScriptToSteps(tutorial.id, analysis, saved);
     await updateTutorial(tutorial.id, { status: script ? "script_ready" : "analysed", error: null });
     res.json(saved);
+  }),
+);
+
+/** Adds a step at a chosen recording time, with its subtitle title and optional narration. Saved at once. */
+pipelineRouter.post(
+  "/:id/analysis/steps",
+  handle(async (req, res) => {
+    const tutorial = await requireIdle(req.params.id);
+    const analysis = await readAnalysis(tutorial.id);
+    if (!analysis) throw new HttpError(404, "This video has not been analysed yet.");
+    const t = Math.round(Number(req.body?.t));
+    if (!Number.isFinite(t) || t < 0 || t > analysis.durationMs) throw new HttpError(400, "Pick a time within the recording.");
+    const title = text(req.body?.title, 120);
+    if (!title) throw new HttpError(400, "Give the step a title.");
+
+    const earlier = analysis.steps.filter((step) => step.t <= t).at(-1);
+    const added: Step = {
+      id: `added-${randomUUID().slice(0, 8)}`,
+      t,
+      endT: t,
+      kind: "custom",
+      title,
+      page: earlier?.page ?? "",
+      fields: [],
+      target: "",
+      destination: "",
+      activityIds: [],
+      uncertain: false,
+      narration: text(req.body?.narration, 1200),
+    };
+    const ordered = [...analysis.steps, added].sort((a, b) => a.t - b.t);
+    const steps = ordered.map((step, i) => ({ ...step, endT: ordered[i + 1]?.t ?? analysis.durationMs }));
+    const saved = { ...analysis, steps, updatedAt: new Date().toISOString() };
+    await writeAnalysis(tutorial.id, saved);
+    const script = await syncScriptToSteps(tutorial.id, analysis, saved);
+    await updateTutorial(tutorial.id, { status: script ? "script_ready" : "analysed", error: null });
+    res.status(201).json({ step: steps.find((step) => step.id === added.id), scriptUpdated: Boolean(script) });
   }),
 );
 

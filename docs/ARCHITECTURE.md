@@ -31,7 +31,7 @@ Pages: Landing (`/`), Tutorials (`/tutorials`, `DashboardPage`: search, status f
 - `routes/tutorials.ts` — CRUD, media streaming, clicks. Tutorial responses include `job` and `stage` (which artifacts exist / are outdated).
 - `routes/pipeline.ts` — `prepare-script` and `create-video` (used by the UI), `privacy` (GET / PUT), steps and script saves, plus per-stage analyse, script generate / approve, voice, segment regenerate, render, final video.
 - `routes/recorder.ts` — open URL, start, pause, resume, stop, cancel, close, status.
-- `routes/voices.ts` — voice list, cached voice previews. `routes/settings.ts` — remembered site URL, Gemini key (set/remove; only a hint is returned) and model, voice model state and download (`services/tts.ts`), recording browser, data folder.
+- `routes/voices.ts` — voice list, cached voice previews. `routes/settings.ts` — remembered site URL, Gemini key (set/remove; only a hint is returned) and model, voice model state, download and delete (`services/tts.ts`), data folder (shown, and opened in File Explorer).
 - `services/pipelineTasks.ts` — `prepareScript` (analyse if needed + write script) and `createVideo` (approve + voice + render).
 - `services/analysis/` — `sceneDetector`, `ocr` (words with boxes), `motion` (tile movement, runs alongside OCR), `activityBuilder` (pure), `index` (orchestration).
 - `services/privacy.ts` — personal-detail detection from OCR words, text redaction for the script and Gemini input, blur boxes that follow text using `motion.json`.

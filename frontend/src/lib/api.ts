@@ -10,6 +10,7 @@ import type {
   ScriptSegment,
   Step,
   Tutorial,
+  VoiceModelState,
   VoiceOption,
   VoiceState,
 } from "../types";
@@ -111,6 +112,15 @@ export function downloadVoiceModel() {
   return postJson<void>("/api/settings/voice-model");
 }
 
+export function deleteVoiceModel() {
+  return request<VoiceModelState>("/api/settings/voice-model", { method: "DELETE" });
+}
+
+/** Opens the data folder in File Explorer (on the computer running TutorialFlow). */
+export function openDataFolder() {
+  return postJson<void>("/api/settings/open-data-folder");
+}
+
 export function getRecorderStatus() {
   return request<RecorderStatus>("/api/recorder/status");
 }
@@ -153,6 +163,11 @@ export function createVideo(id: string, voice: string, speed: number) {
 
 export function getAnalysis(id: string) {
   return optional(request<Analysis>(`/api/tutorials/${id}/analysis`));
+}
+
+/** Adds a step at recording time `t` (ms). Saved at once; the script gets a line for it when it is up to date. */
+export function addStep(id: string, step: { t: number; title: string; narration: string }) {
+  return postJson<{ step: Step; scriptUpdated: boolean }>(`/api/tutorials/${id}/analysis/steps`, step);
 }
 
 export function saveSteps(id: string, steps: Pick<Step, "id" | "title" | "uncertain">[]) {

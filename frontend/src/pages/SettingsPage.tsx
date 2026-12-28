@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
 import { useToast } from "../components/Toast";
-import { downloadVoiceModel, getSettings, saveGeminiSettings } from "../lib/api";
+import { deleteVoiceModel, downloadVoiceModel, getSettings, openDataFolder, saveGeminiSettings } from "../lib/api";
 import { errorMessage } from "../lib/format";
 import type { AppSettings } from "../types";
 
-const BROWSER_NAMES = { Chrome: "Google Chrome", Edge: "Microsoft Edge" } as const;
-
-/** Script writer (optional Gemini key), voice model download, recording browser and data folder. */
+/** Script writer (optional Gemini key), voice model download or removal, and the data folder. */
 export function SettingsPage() {
   const notify = useToast();
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -15,6 +13,7 @@ export function SettingsPage() {
   const [model, setModel] = useState("");
   const [saving, setSaving] = useState(false);
   const [startingDownload, setStartingDownload] = useState(false);
+  const [removingModel, setRemovingModel] = useState(false);
 
   const downloading = startingDownload || settings?.voiceModel.status === "downloading";
 
@@ -52,6 +51,28 @@ export function SettingsPage() {
       notify(errorMessage(err, "Could not save the settings"), "error");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function onDeleteModel() {
+    if (!window.confirm("Delete the voice model (about 330 MB)? It downloads again the next time you create a video.")) return;
+    setRemovingModel(true);
+    try {
+      const voiceModel = await deleteVoiceModel();
+      setSettings((current) => (current ? { ...current, voiceModel } : current));
+      notify("Voice model deleted");
+    } catch (err) {
+      notify(errorMessage(err, "Could not delete the voice model"), "error");
+    } finally {
+      setRemovingModel(false);
+    }
+  }
+
+  async function onOpenFolder() {
+    try {
+      await openDataFolder();
+    } catch (err) {
+      notify(errorMessage(err, "Could not open the folder"), "error");
     }
   }
 
@@ -178,26 +199,25 @@ export function SettingsPage() {
               </button>
             </div>
           ) : null}
-        </div>
-
-        <div className="panel">
-          <h2>Recording browser</h2>
-          {settings.browserName ? (
-            <p className="note">
-              Recordings are made in a separate {BROWSER_NAMES[settings.browserName]} window with its own profile, so
-              your everyday browser is not touched.
-            </p>
-          ) : (
-            <p className="banner error">
-              Google Chrome or Microsoft Edge is needed to record. Install Google Chrome, then restart TutorialFlow.
-            </p>
-          )}
+          {voiceModel.status === "ready" ? (
+            <div className="inline-field">
+              <span className="note grow">Deleting frees about 330 MB. Voices download again when next needed.</span>
+              <button type="button" className="danger" disabled={removingModel} onClick={() => void onDeleteModel()}>
+                {removingModel ? "Deleting…" : "Delete voice model"}
+              </button>
+            </div>
+          ) : null}
         </div>
 
         <div className="panel">
           <h2>Data folder</h2>
           <p className="note">Recordings, scripts, voices and videos are saved in:</p>
-          <code className="path">{settings.dataDir}</code>
+          <div className="inline-field">
+            <code className="path grow">{settings.dataDir}</code>
+            <button type="button" onClick={() => void onOpenFolder()}>
+              Open in File Explorer
+            </button>
+          </div>
         </div>
       </div>
     </section>

@@ -34,11 +34,6 @@ export function VoicePicker({ voices, speeds, voice, speed, disabled, onChange }
 
   return (
     <div>
-      <p className="note small" style={{ marginTop: 0 }}>
-        Voices run on this computer. The first sample takes a few seconds while the voice model loads (the very first
-        time it is downloaded, about 330 MB; see Settings). A new voice or speed is used the next time you create or
-        update the video.
-      </p>
       {error ? <p className="banner error">{error}</p> : null}
       <div className="voice-grid">
         {voices.map((option) => (

@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { DEFAULT_VOICE } from "../../../shared/pipelineTypes";
 import { CursorOverlayPlayer } from "../components/CursorOverlayPlayer";
 import { EditableTitle } from "../components/EditableTitle";
+import { AddStepForm } from "../components/editors/AddStepForm";
 import { PrivacyEditor } from "../components/editors/PrivacyEditor";
 import { ScriptEditor } from "../components/editors/ScriptEditor";
 import { StepsEditor } from "../components/editors/StepsEditor";
@@ -127,6 +128,12 @@ export function TutorialPage() {
     setSeek({ t, key: Date.now() });
   }, []);
 
+  const playheadRef = useRef(0);
+  const onTimeChange = useCallback((ms: number) => {
+    playheadRef.current = ms;
+  }, []);
+  const playhead = useCallback(() => playheadRef.current, []);
+
   if (!tutorial) {
     return loadError ? (
       <div className="empty-state">
@@ -159,6 +166,23 @@ export function TutorialPage() {
         ? "Save or discard your privacy changes first."
         : null;
   const showFinal = stage.hasFinal && !running && playerView === "final";
+  const addStepForm = analysis ? (
+    <AddStepForm
+      tutorialId={id}
+      durationMs={analysis.durationMs}
+      playhead={playhead}
+      blocked={
+        running
+          ? "Wait for the current task to finish."
+          : scriptDirty || stepsDirty
+            ? "Save or discard your script and step changes first."
+            : null
+      }
+      onOpen={() => setPlayerView("recording")}
+      onSeek={onSeek}
+      onAdded={onSaved}
+    />
+  ) : null;
   const voiceLabel = voices.find((option) => option.id === voice)?.label ?? voice;
   const speedLabel = speed === 1 ? "normal speed" : speed < 1 ? "slower" : "faster";
 
@@ -413,14 +437,17 @@ export function TutorialPage() {
           ) : showFinal ? (
             <video className="final-video" src={finalVideoUrl(tutorial)} controls playsInline />
           ) : (
-            <CursorOverlayPlayer src={recordingUrl(tutorial)} clicks={clicks} showCursor seek={seek} blur={blurPreview} />
+            <CursorOverlayPlayer
+              src={recordingUrl(tutorial)}
+              clicks={clicks}
+              showCursor
+              seek={seek}
+              blur={blurPreview}
+              onTimeChange={onTimeChange}
+            />
           )}
           {job ? <JobProgress job={job} /> : null}
-          <p className="note small">
-            {showFinal
-              ? "The finished tutorial with voice, cursor and subtitles."
-              : "Click a ▶ time in the script to jump here."}
-          </p>
+          {showFinal ? <p className="note small">The finished tutorial with voice, cursor and subtitles.</p> : null}
         </div>
 
         <div className="panel">
@@ -456,6 +483,7 @@ export function TutorialPage() {
                     onSaved={onSaved}
                     onDirtyChange={setScriptDirty}
                     onSeek={onSeek}
+                    footer={addStepForm}
                     actions={
                       <button
                         type="button"
@@ -483,6 +511,7 @@ export function TutorialPage() {
                     onSaved={onSaved}
                     onDirtyChange={setStepsDirty}
                     onSeek={onSeek}
+                    footer={addStepForm}
                   />
                 ) : (
                   <p className="note">Steps appear after Generate Script.</p>

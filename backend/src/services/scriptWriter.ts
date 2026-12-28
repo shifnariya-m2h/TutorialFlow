@@ -89,7 +89,10 @@ export async function generateScript(id: string): Promise<Script> {
     outro: draft.outro.trim() || fallback.outro,
     steps: fallback.steps.map((step) => ({
       id: step.id,
-      narration: draft.steps.find((candidate) => candidate.id === step.id)?.narration.trim() || step.narration,
+      narration:
+        analysis.steps.find((candidate) => candidate.id === step.id)?.narration?.trim() ||
+        draft.steps.find((candidate) => candidate.id === step.id)?.narration.trim() ||
+        step.narration,
     })),
   };
 
@@ -109,9 +112,28 @@ export async function generateScript(id: string): Promise<Script> {
   return script;
 }
 
+/** Puts a line for each newly added step among the step lines, in time order (before the closing line). */
+function insertAddedSteps(segments: ScriptSegment[], added: Step[]) {
+  const result = [...segments];
+  for (const step of added) {
+    const segment: ScriptSegment = {
+      id: step.id,
+      kind: "step",
+      stepId: step.id,
+      t: step.t,
+      subtitle: `Step 1: ${step.title}`,
+      narration: step.narration?.trim() || `Next, ${lowerFirst(step.title)}.`,
+    };
+    const before = result.findIndex((other) => other.kind === "outro" || (other.kind === "step" && other.t > step.t));
+    result.splice(before === -1 ? result.length : before, 0, segment);
+  }
+  return result;
+}
+
 /**
- * After the steps are saved: drops the lines of removed steps, renumbers "Step N:" subtitles and applies renamed
- * step titles. Narration edits are kept. A script that was already out of date is left for Rewrite Script.
+ * After the steps are saved: drops the lines of removed steps, adds lines for added steps, renumbers "Step N:"
+ * subtitles and applies renamed step titles. Narration edits are kept. A script that was already out of date is left
+ * for Rewrite Script.
  */
 export async function syncScriptToSteps(id: string, previous: Analysis, analysis: Analysis): Promise<Script | null> {
   const script = await readScript(id);
@@ -122,8 +144,9 @@ export async function syncScriptToSteps(id: string, previous: Analysis, analysis
   const clean = (text: string) => (privacy.enabled ? redactText(text, privacy.items) : text);
 
   const kept = script.segments.filter((segment) => segment.kind !== "step" || steps.has(segment.stepId ?? ""));
+  const added = analysis.steps.filter((step) => !oldTitles.has(step.id));
   const segments = renumberStepSubtitles(
-    kept.map((segment) => {
+    insertAddedSteps(kept, added).map((segment) => {
       const step = segment.kind === "step" ? steps.get(segment.stepId ?? "") : undefined;
       const match = segment.subtitle.match(/^(Step \d+:\s*)(.*)$/);
       const oldTitle = step ? (oldTitles.get(step.id) ?? "") : "";

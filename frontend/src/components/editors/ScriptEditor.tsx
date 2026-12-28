@@ -17,6 +17,8 @@ interface Props {
   onSeek?: (t: number) => void;
   /** Extra toolbar actions, e.g. Rewrite Script. */
   actions?: ReactNode;
+  /** Shown under the lines, e.g. the Add step form. */
+  footer?: ReactNode;
 }
 
 function label(segment: ScriptSegment, stepNumber: number) {
@@ -26,7 +28,7 @@ function label(segment: ScriptSegment, stepNumber: number) {
 }
 
 /** Edit narration (spoken) and subtitles (on screen). */
-export function ScriptEditor({ tutorialId, script, outdated, disabled, onSaved, onDirtyChange, onSeek, actions }: Props) {
+export function ScriptEditor({ tutorialId, script, outdated, disabled, onSaved, onDirtyChange, onSeek, actions, footer }: Props) {
   const notify = useToast();
   const [segments, setSegments] = useState<ScriptSegment[]>(script.segments);
   const [dirty, setDirty] = useState(false);
@@ -139,6 +141,7 @@ export function ScriptEditor({ tutorialId, script, outdated, disabled, onSaved, 
           );
         })}
       </div>
+      {footer}
       {dirty ? (
         <div className="save-bar">
           <span className="unsaved">Unsaved changes</span>

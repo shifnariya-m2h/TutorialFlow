@@ -26,7 +26,7 @@ These override conflicting lines in the original PRD.
 | Desktop packaging | electron-builder per-user NSIS installer (no admin rights, folder can be changed). `asar: false`, because FFmpeg, the native voice runtime and the OCR worker threads load files by path. Unsigned for now; signing and auto-update come later. |
 | Desktop data | `%LOCALAPPDATA%\TutorialFlow\data` (not Roaming: recordings and the voice model are large). Kept on uninstall. |
 | Recorder browser | The user's installed Google Chrome; Microsoft Edge when Chrome is missing (each has its own recorder profile). Recording inside an Electron window was rejected: Google sign-in and other sites block embedded browsers. |
-| Voice model delivery | Downloaded on first use (about 330 MB) with progress in Create Video and on the Settings page, which can also start or retry it. Not bundled in the installer. |
+| Voice model delivery | Downloaded on first use (about 330 MB) with progress in Create Video and on the Settings page, which can also start, retry or delete it. Not bundled in the installer. |
 | Subtitle font | Noto Sans SemiBold shipped in `backend/assets/fonts/` (SIL OFL), so subtitles do not depend on Windows fonts. |
 
 ## Privacy

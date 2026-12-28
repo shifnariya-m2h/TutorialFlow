@@ -30,7 +30,8 @@ Narration placed on the timeline; the video holds a frame when narration needs m
 ## Desktop app (done)
 
 - Windows desktop app with Electron (`desktop/`): per-user installer, data in `%LOCALAPPDATA%\TutorialFlow`, backend in a utility process on a free port, clean shutdown (FFmpeg and the recorder browser are stopped), warning before quitting during a recording or task.
-- Settings page: Gemini key (stored encrypted) and model, voice model download with progress and retry, recording browser, data folder.
+- Settings page: Gemini key (stored encrypted) and model, voice model download with progress and retry, or delete to free space; data folder with an Open in File Explorer button.
+- Add a step (and its script line) at a chosen recording time, from the Script or Steps tab.
 - Edge is used when Chrome is not installed. Subtitles use a bundled font.
 - Later: code signing, auto-update, licence notices in the app, macOS.
 

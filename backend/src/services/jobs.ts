@@ -18,6 +18,10 @@ export function jobFor(id: string) {
   return running.get(id) ?? null;
 }
 
+export function anyJobRunning() {
+  return running.size > 0;
+}
+
 /**
  * Runs a long task in the background. Progress lives in memory and is merged into
  * tutorial responses; only the final status is written to disk.

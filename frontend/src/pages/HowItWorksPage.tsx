@@ -14,6 +14,7 @@ const GOOD_TO_KNOW = [
   "Typed text and passwords are never recorded.",
   "Names, emails, phone numbers and ID numbers are blurred in the video. Turn this off in the Privacy tab.",
   "Remove or rename a step and the subtitles update by themselves.",
+  "Missed something? Click + Add step, pick the time in the recording and type the subtitle; a script line is added for it.",
   "Changed a line later? Click Update Video. Only that line is recorded again.",
 ];
 

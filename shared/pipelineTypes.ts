@@ -13,7 +13,8 @@ export interface Activity {
   uncertain: boolean;
 }
 
-export type StepKind = "fill" | "click" | "page";
+/** `custom` = added by the user with a time of their choosing. */
+export type StepKind = "fill" | "click" | "page" | "custom";
 
 export interface Step {
   id: string;
@@ -31,6 +32,8 @@ export interface Step {
   destination: string;
   activityIds: string[];
   uncertain: boolean;
+  /** Narration the user wrote when adding the step; Rewrite Script keeps it. */
+  narration?: string;
 }
 
 export interface FrameText {
@@ -181,7 +184,6 @@ export interface AppSettings {
   scriptProvider: string;
   dataDir: string;
   desktop: boolean;
-  browserName: "Chrome" | "Edge" | null;
   voiceModel: VoiceModelState;
 }
 

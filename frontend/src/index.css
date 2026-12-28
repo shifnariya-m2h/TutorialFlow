@@ -1213,6 +1213,44 @@ section > .banner {
   font-variant-numeric: tabular-nums;
 }
 
+.add-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.add-step .note.small,
+.add-step-actions .note.small,
+.panel .inline-field .note {
+  margin: 0;
+}
+
+.add-step-form {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.add-step-form .time-input {
+  width: 7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.add-step-form .time-input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.add-step-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .segment-list {
   display: grid;
   gap: var(--space-3);

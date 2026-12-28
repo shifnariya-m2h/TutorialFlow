@@ -46,6 +46,7 @@ npm run dist:win    # build the Windows installer: desktop/release/TutorialFlow-
 3. Click **Generate Script**. It finds the steps, looks for personal details on screen and writes the narration (about 15 seconds for a short recording).
 4. The video plays on the left, the script on the right. Edit the narration and subtitles, then **Save Script** (or Ctrl+S). Click a ▶ time to jump to that moment. Optionally:
    - fix or remove steps in the **Steps** tab (the step subtitles update automatically; **Rewrite Script** writes all lines again),
+   - add a step at a time you choose with **+ Add step** (Script or Steps tab); its line goes into the script,
    - check the **Privacy** tab: turn hiding on or off, untick anything that is not personal, add names it missed. Blurred areas show on the Recording tab and follow text that scrolls or slides,
    - pick another voice in the **Voice** tab (Heart by default).
 5. Click **Create Video**. It records the voice and creates the MP4. Then **Download MP4**. The original recording is never changed.

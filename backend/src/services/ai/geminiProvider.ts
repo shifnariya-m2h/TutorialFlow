@@ -7,6 +7,7 @@ Rules:
 - Do not invent steps, values, buttons or details that are not given.
 - Never mention personal names or typed values.
 - Steps marked "uncertain" should be described generically.
+- Steps of kind "custom" were added by the user; describe them from their title only.
 Return only JSON: {"intro": string, "steps": [{"id": string, "narration": string}], "outro": string}`;
 
 /** Text-only Gemini writer. Receives step descriptions; never images. */

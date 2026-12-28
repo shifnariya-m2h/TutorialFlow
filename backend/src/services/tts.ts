@@ -95,6 +95,18 @@ export async function loadVoiceModel(onDownload?: (fraction: number) => void) {
   }
 }
 
+/** Frees the model and removes its files (about 330 MB). It is downloaded again the next time a voice is needed. */
+export async function deleteVoiceModel() {
+  if (downloadProgress !== null || pending > 0) throw new Error("The voice model is in use. Try again when it has finished.");
+  const loaded = model;
+  model = null;
+  if (unloadTimer) clearTimeout(unloadTimer);
+  unloadTimer = null;
+  await loaded?.then((tts) => tts.model.dispose()).catch(() => undefined);
+  await fs.rm(path.join(config.modelsDir, ...MODEL_ID.split("/")), { recursive: true, force: true });
+  loadError = null;
+}
+
 export async function voiceModelState(): Promise<VoiceModelState> {
   if (downloadProgress !== null) return { status: "downloading", progress: downloadProgress, error: null };
   if (await modelDownloaded()) return { status: "ready", progress: 1, error: null };

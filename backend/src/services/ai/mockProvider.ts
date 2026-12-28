@@ -15,6 +15,7 @@ function lowerField(field: string) {
 const same = (a: string, b: string) => a.toLowerCase().replace(/\W+/g, "") === b.toLowerCase().replace(/\W+/g, "");
 
 function narrate(step: ScriptStepInput, connector: string) {
+  if (step.kind === "custom") return `${connector}, ${step.title ? step.title[0].toLowerCase() + step.title.slice(1) : "continue"}.`;
   if (step.kind === "fill") {
     if (!step.fields.length || step.uncertain) return `${connector}, fill in the required details.`;
     const owner = step.fields.some((field) => PERSONAL_FIELDS.test(field)) ? "your" : "the";

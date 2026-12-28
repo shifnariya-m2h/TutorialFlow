@@ -13,12 +13,14 @@ interface Props {
   seek?: { t: number; key: number } | null;
   /** Areas the final video blurs (recording pixels and ms), previewed here. */
   blur?: BlurRegion[];
+  /** Called with the playhead (ms) when it moves or the video is seeked. */
+  onTimeChange?: (ms: number) => void;
 }
 
 const NO_BLUR: BlurRegion[] = [];
 
 /** Plays the original recording with the smooth synthetic cursor drawn on top. */
-export function CursorOverlayPlayer({ src, clicks, showCursor, className, seek, blur = NO_BLUR }: Props) {
+export function CursorOverlayPlayer({ src, clicks, showCursor, className, seek, blur = NO_BLUR, onTimeChange }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const points = useMemo(() => normalizeClicks(clicks), [clicks]);
@@ -108,7 +110,14 @@ export function CursorOverlayPlayer({ src, clicks, showCursor, className, seek, 
 
   return (
     <div className={`cursor-player ${className ?? ""}`}>
-      <video ref={videoRef} src={src} controls playsInline />
+      <video
+        ref={videoRef}
+        src={src}
+        controls
+        playsInline
+        onTimeUpdate={(event) => onTimeChange?.(Math.round(event.currentTarget.currentTime * 1000))}
+        onSeeked={(event) => onTimeChange?.(Math.round(event.currentTarget.currentTime * 1000))}
+      />
       <canvas ref={canvasRef} />
     </div>
   );

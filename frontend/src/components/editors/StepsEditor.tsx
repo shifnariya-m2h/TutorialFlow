@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useSaveShortcut } from "../../hooks/useSaveShortcut";
 import { saveSteps } from "../../lib/api";
 import { errorMessage, formatDuration } from "../../lib/format";
@@ -15,10 +15,12 @@ interface Props {
   onDirtyChange?: (dirty: boolean) => void;
   /** Jump the preview to this recording time (ms). */
   onSeek?: (t: number) => void;
+  /** Shown under the list, e.g. the Add step form. */
+  footer?: ReactNode;
 }
 
 /** Rename, confirm or remove detected steps. Saving renumbers and renames the step subtitles in the script. */
-export function StepsEditor({ tutorialId, analysis, disabled, saveBlocked, onSaved, onDirtyChange, onSeek }: Props) {
+export function StepsEditor({ tutorialId, analysis, disabled, saveBlocked, onSaved, onDirtyChange, onSeek, footer }: Props) {
   const notify = useToast();
   const [steps, setSteps] = useState<Step[]>(analysis.steps);
   const [dirty, setDirty] = useState(false);
@@ -65,7 +67,8 @@ export function StepsEditor({ tutorialId, analysis, disabled, saveBlocked, onSav
     <div>
       <p className="note small" style={{ marginTop: 0, marginBottom: "0.75rem" }}>
         Detected from your clicks and page changes. Saving updates the step numbers and titles in the script
-        subtitles and keeps your narration. Rewrite Script writes all lines again from these steps.
+        subtitles and keeps your narration. Add step puts a new step and script line at a time you choose. Rewrite
+        Script writes all lines again from these steps.
       </p>
       {uncertain ? (
         <p className="banner warn">
@@ -118,6 +121,7 @@ export function StepsEditor({ tutorialId, analysis, disabled, saveBlocked, onSav
           </li>
         ))}
       </ol>
+      {footer}
       {dirty ? (
         <div className="save-bar">
           <span className="unsaved">{!steps.length ? "Keep at least one step" : saveBlocked || "Unsaved changes"}</span>
