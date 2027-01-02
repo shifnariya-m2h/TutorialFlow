@@ -23,6 +23,8 @@ async function settingsView(): Promise<AppSettings> {
     scriptProvider: await scriptProviderLabel(),
     dataDir: config.dataDir,
     desktop: config.desktop,
+    appVersion: config.appVersion,
+    browserName: config.browserName,
     voiceModel: await voiceModelState(),
   };
 }
@@ -50,6 +52,28 @@ settingsRouter.put(
       if (!/^[\w.-]{1,80}$/.test(name)) throw new HttpError(400, "Enter a Gemini model name, such as gemini-2.5-flash.");
       await updateSettings({ geminiModel: name });
     }
+    res.json(await settingsView());
+  }),
+);
+
+/** The website the recording page opens by default. */
+settingsRouter.put(
+  "/site",
+  handle(async (req, res) => {
+    const { url } = (req.body ?? {}) as { url?: unknown };
+    const value = typeof url === "string" ? url.trim() : "";
+    if (value) {
+      let parsed: URL;
+      try {
+        parsed = new URL(value);
+      } catch {
+        throw new HttpError(400, "Enter a full address, such as https://example.com.");
+      }
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        throw new HttpError(400, "Only http and https addresses can be recorded.");
+      }
+    }
+    await updateSettings({ lastUrl: value });
     res.json(await settingsView());
   }),
 );

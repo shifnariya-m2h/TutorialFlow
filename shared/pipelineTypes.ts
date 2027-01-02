@@ -51,7 +51,8 @@ export interface Analysis {
   steps: Step[];
 }
 
-export type SegmentKind = "intro" | "step" | "outro";
+/** `note` is a narration line added by hand that does not belong to any step. */
+export type SegmentKind = "intro" | "step" | "note" | "outro";
 
 export interface ScriptSegment {
   id: string;
@@ -131,6 +132,9 @@ export interface Job {
   progress: number;
   message: string;
   startedAt: string;
+  /** 0-based index of the current stage and how many stages the task has (when it reports them). */
+  stage?: number;
+  stageCount?: number;
 }
 
 export type PrivacyKind = "name" | "email" | "phone" | "id" | "other";
@@ -184,6 +188,10 @@ export interface AppSettings {
   scriptProvider: string;
   dataDir: string;
   desktop: boolean;
+  /** Shown on the Settings page (Application information). */
+  appVersion: string;
+  /** Browser the recorder will launch: "Chrome" or "Edge", null when neither is installed. */
+  browserName: "Chrome" | "Edge" | null;
   voiceModel: VoiceModelState;
 }
 

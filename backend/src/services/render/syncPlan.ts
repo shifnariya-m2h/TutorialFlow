@@ -39,7 +39,7 @@ export const SYNC_TIMING = {
   minFreezeAtMs: 100,
 };
 
-const ORDER: Record<SegmentKind, number> = { intro: 0, step: 1, outro: 2 };
+const ORDER: Record<SegmentKind, number> = { intro: 0, step: 1, note: 1, outro: 2 };
 
 /**
  * Places narration on the output timeline. When narration would overlap the next step,

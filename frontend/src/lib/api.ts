@@ -107,6 +107,11 @@ export function saveGeminiSettings(changes: { apiKey?: string; model?: string })
   return putJson<AppSettings>("/api/settings/gemini", changes);
 }
 
+/** The website the recording page opens by default (empty clears it). */
+export function saveSiteUrl(url: string) {
+  return putJson<AppSettings>("/api/settings/site", { url });
+}
+
 /** Starts (or retries) the voice model download; follow progress with `getSettings`. */
 export function downloadVoiceModel() {
   return postJson<void>("/api/settings/voice-model");
@@ -170,8 +175,23 @@ export function addStep(id: string, step: { t: number; title: string; narration:
   return postJson<{ step: Step; scriptUpdated: boolean }>(`/api/tutorials/${id}/analysis/steps`, step);
 }
 
-export function saveSteps(id: string, steps: Pick<Step, "id" | "title" | "uncertain">[]) {
+export function saveSteps(id: string, steps: Pick<Step, "id" | "title" | "uncertain" | "t">[]) {
   return putJson<Analysis>(`/api/tutorials/${id}/analysis/steps`, { steps });
+}
+
+/** Copies a step (and its script line) right after itself. Saved at once. */
+export function duplicateStep(id: string, stepId: string) {
+  return postJson<{ step: Step; scriptUpdated: boolean }>(`/api/tutorials/${id}/analysis/steps/${stepId}/duplicate`);
+}
+
+/** Splits a step at `t` inside it: the first half keeps the step, the second half is a new step. */
+export function splitStep(id: string, stepId: string, t: number) {
+  return postJson<{ step: Step; scriptUpdated: boolean }>(`/api/tutorials/${id}/analysis/steps/${stepId}/split`, { t });
+}
+
+/** Rewrites the script line of one step (not the whole script). */
+export function regenerateStepLine(id: string, stepId: string) {
+  return postJson<Script>(`/api/tutorials/${id}/steps/${stepId}/regenerate`);
 }
 
 // ---- Privacy ----
@@ -196,6 +216,11 @@ export function getScript(id: string) {
 
 export function saveScript(id: string, segments: Pick<ScriptSegment, "id" | "subtitle" | "narration">[]) {
   return putJson<Script>(`/api/tutorials/${id}/script`, { segments });
+}
+
+/** Adds a narration line of its own (no step) at a chosen time. Saved at once. */
+export function addNarration(id: string, segment: { t: number; subtitle: string; narration: string }) {
+  return postJson<Script>(`/api/tutorials/${id}/script/segments`, segment);
 }
 
 // ---- Voice ----

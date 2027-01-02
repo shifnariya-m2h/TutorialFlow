@@ -1,0 +1,136 @@
+/* ---- App shell ---- */
+
+.app-shell {
+  min-height: 100vh;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  height: 60px;
+  padding: 0 1.5rem;
+  background: var(--color-ink);
+  border-bottom: 1px solid var(--color-ink-line);
+  color: var(--color-ink-text);
+}
+
+.brand {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  color: var(--color-ink-text);
+  text-decoration: none;
+  min-width: 0;
+}
+
+.brand:hover {
+  color: var(--color-ink-text);
+}
+
+.brand strong {
+  display: block;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.brand small {
+  display: block;
+  color: var(--color-ink-muted);
+  font-size: 0.72rem;
+}
+
+.brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--color-primary);
+  color: white;
+  font-weight: 700;
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.topbar nav {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.topbar nav a {
+  color: rgba(255, 255, 255, 0.86);
+  text-decoration: none;
+  padding: 0.45rem 0.95rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.topbar nav a:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: whitesmoke;
+}
+
+.topbar nav a.active {
+  background: var(--color-primary);
+  color: white;
+}
+
+.page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem 3rem;
+}
+
+/* Page header used by dashboard, recording, settings and how it works */
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-5);
+}
+
+.page-header > div:first-child {
+  flex: 1 1 420px;
+  min-width: 0;
+}
+
+.page-header h1 {
+  margin-bottom: var(--space-1);
+}
+
+.page-header p {
+  color: var(--color-text-muted);
+  margin-bottom: 0;
+  max-width: 72ch;
+}
+
+.page-header .page-actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.page-header .page-actions > button,
+.page-header .page-actions > .button {
+  flex-shrink: 0;
+}
+
+.page-header .breadcrumb {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-xs);
+}

@@ -16,8 +16,8 @@ const keyFile = path.join(baseDir, "gemini-key.bin");
 
 const LOADING_PAGE = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html>
 <html><head><title>TutorialFlow</title></head>
-<body style="margin:0;height:100vh;display:grid;place-items:center;background:#f5f7fa;color:#556375;font:15px 'Segoe UI',sans-serif">
-<div style="text-align:center"><div style="width:56px;height:56px;margin:0 auto 14px;border-radius:14px;background:#1aa3c7;color:#fff;display:grid;place-items:center;font-weight:700;font-size:20px">TF</div>Starting TutorialFlow…</div>
+<body style="margin:0;height:100vh;display:grid;place-items:center;background:#f4f6f9;color:#475569;font:15px 'Segoe UI',sans-serif">
+<div style="text-align:center"><div style="width:56px;height:56px;margin:0 auto 14px;border-radius:14px;background:#006781;color:#fff;display:grid;place-items:center;font-weight:700;font-size:20px">TF</div>Starting TutorialFlow…</div>
 </body></html>`)}`;
 
 /** @type {Electron.UtilityProcess | null} */
@@ -71,6 +71,7 @@ async function startBackend() {
     env: {
       ...process.env,
       TUTORIALFLOW_DESKTOP: "1",
+      TUTORIALFLOW_APP_VERSION: app.getVersion(),
       TUTORIALFLOW_DATA_DIR: dataDir,
       TUTORIALFLOW_WEB_DIR: path.join(dist, "web"),
       TUTORIALFLOW_ASSETS_DIR: path.join(dist, "assets"),
@@ -160,7 +161,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     title: "TutorialFlow",
-    backgroundColor: "#f5f7fa",
+    backgroundColor: "#f4f6f9",
     show: false,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
   });

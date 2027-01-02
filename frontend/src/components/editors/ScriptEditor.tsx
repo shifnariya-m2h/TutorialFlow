@@ -4,6 +4,8 @@ import { useSaveShortcut } from "../../hooks/useSaveShortcut";
 import { saveScript } from "../../lib/api";
 import { errorMessage, formatDuration } from "../../lib/format";
 import type { Script, ScriptSegment } from "../../types";
+import { AddNarrationForm } from "./AddNarrationForm";
+import { Icon } from "../Icon";
 import { useToast } from "../Toast";
 
 interface Props {
@@ -13,6 +15,10 @@ interface Props {
   disabled: boolean;
   onSaved: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  /** Recording length (ms), used to place an added narration line. */
+  durationMs?: number;
+  /** Current position of the recording player (ms). */
+  playhead?: () => number;
   /** Jump the preview to this recording time (ms). */
   onSeek?: (t: number) => void;
   /** Extra toolbar actions, e.g. Rewrite Script. */
@@ -24,15 +30,29 @@ interface Props {
 function label(segment: ScriptSegment, stepNumber: number) {
   if (segment.kind === "intro") return "Introduction";
   if (segment.kind === "outro") return "Closing";
+  if (segment.kind === "note") return "Narration";
   return `Step ${stepNumber}`;
 }
 
 /** Edit narration (spoken) and subtitles (on screen). */
-export function ScriptEditor({ tutorialId, script, outdated, disabled, onSaved, onDirtyChange, onSeek, actions, footer }: Props) {
+export function ScriptEditor({
+  tutorialId,
+  script,
+  outdated,
+  disabled,
+  durationMs,
+  playhead,
+  onSaved,
+  onDirtyChange,
+  onSeek,
+  actions,
+  footer,
+}: Props) {
   const notify = useToast();
   const [segments, setSegments] = useState<ScriptSegment[]>(script.segments);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -78,8 +98,33 @@ export function ScriptEditor({ tutorialId, script, outdated, disabled, onSaved, 
           Written by {script.provider}. <strong>Narration</strong> is spoken; the <strong>subtitle</strong> is shown on
           screen.
         </p>
-        {actions}
+        <div className="editor-toolbar-actions">
+          {durationMs !== undefined ? (
+            <button
+              type="button"
+              className="ghost small"
+              onClick={() => setAdding(true)}
+              disabled={disabled || dirty || adding}
+              title={dirty ? "Save or discard your script changes first." : "Add a spoken line that has no step"}
+            >
+              <Icon name="plus" />
+              Add narration
+            </button>
+          ) : null}
+          {actions}
+        </div>
       </div>
+      {adding && durationMs !== undefined ? (
+        <AddNarrationForm
+          tutorialId={tutorialId}
+          durationMs={durationMs}
+          playhead={playhead}
+          blocked={dirty ? "Save or discard your script changes first." : null}
+          onSeek={onSeek}
+          onAdded={onSaved}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
       {outdated ? (
         <p className="banner warn">The steps changed after this script was written. Click Rewrite Script to update it.</p>
       ) : null}

@@ -12,7 +12,8 @@ const LABELS: Record<JobKind, string> = {
   render: "Video processing",
 };
 
-export type ReportProgress = (progress: number, message: string) => void;
+/** `stage` is a 0-based stage index for tasks that report stages (see `stageCount` in `startJob`). */
+export type ReportProgress = (progress: number, message: string, stage?: number) => void;
 
 export function jobFor(id: string) {
   return running.get(id) ?? null;
@@ -31,17 +32,27 @@ export async function startJob(
   kind: JobKind,
   runningStatus: TutorialStatus,
   task: (report: ReportProgress) => Promise<TutorialStatus>,
+  stageCount = 0,
 ) {
   if (running.has(id)) throw new Error("Another task is already running for this tutorial.");
-  const job: Job = { kind, progress: 0, message: "Starting…", startedAt: new Date().toISOString() };
+  const job: Job = {
+    kind,
+    progress: 0,
+    message: "Starting…",
+    startedAt: new Date().toISOString(),
+    ...(stageCount > 0 ? { stage: 0, stageCount } : {}),
+  };
   running.set(id, job);
   await updateTutorial(id, { status: runningStatus, error: null });
 
   void (async () => {
     try {
-      const finalStatus = await task((progress, message) => {
+      const finalStatus = await task((progress, message, stage) => {
         job.progress = Math.max(0, Math.min(1, progress));
         job.message = message;
+        if (stage !== undefined && job.stageCount) {
+          job.stage = Math.max(0, Math.min(job.stageCount - 1, stage));
+        }
       });
       await updateTutorial(id, { status: finalStatus, error: null });
     } catch (err) {

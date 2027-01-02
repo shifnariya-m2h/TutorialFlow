@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { DEFAULT_VOICE } from "../../../shared/pipelineTypes";
 import { CursorOverlayPlayer } from "../components/CursorOverlayPlayer";
 import { EditableTitle } from "../components/EditableTitle";
+import { Icon, type IconName } from "../components/Icon";
 import { AddStepForm } from "../components/editors/AddStepForm";
 import { PrivacyEditor } from "../components/editors/PrivacyEditor";
 import { ScriptEditor } from "../components/editors/ScriptEditor";
@@ -10,7 +11,10 @@ import { StepsEditor } from "../components/editors/StepsEditor";
 import { VoicePicker } from "../components/editors/VoicePicker";
 import { JobProgress } from "../components/JobProgress";
 import { Menu } from "../components/Menu";
+import { Segmented } from "../components/Segmented";
 import { StatusBadge } from "../components/StatusBadge";
+import { StepRail, type RailStep } from "../components/StepRail";
+import { Timeline } from "../components/Timeline";
 import { useToast } from "../components/Toast";
 import { useTutorial } from "../hooks/useTutorial";
 import {
@@ -26,7 +30,7 @@ import {
   recordingUrl,
   renameTutorial,
 } from "../lib/api";
-import { errorMessage, formatDuration, formatRelativeDate } from "../lib/format";
+import { errorMessage, formatDuration } from "../lib/format";
 import type {
   Analysis,
   ClickEvent,
@@ -40,6 +44,29 @@ import type {
 
 type WorkTab = "script" | "steps" | "privacy" | "voice";
 type PlayerView = "final" | "recording";
+
+/** One compact line above the editors saying what to do next. */
+function GuideStrip({
+  tone,
+  icon,
+  title,
+  children,
+}: {
+  tone: "info" | "warn" | "success";
+  icon: IconName;
+  title: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className={`guide-strip ${tone}`}>
+      <Icon name={icon} className="guide-icon" />
+      <div className="grow">
+        <strong>{title}</strong>
+        {children ? <span className="guide-text">{children}</span> : null}
+      </div>
+    </div>
+  );
+}
 
 /** One tutorial: Generate Script → edit it → Create Video → download. */
 export function TutorialPage() {
@@ -59,6 +86,7 @@ export function TutorialPage() {
   const [stepsDirty, setStepsDirty] = useState(false);
   const [tab, setTab] = useState<WorkTab>("script");
   const [playerView, setPlayerView] = useState<PlayerView>("final");
+  const [playheadMs, setPlayheadMs] = useState(0);
   const [seek, setSeek] = useState<{ t: number; key: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const jobKindRef = useRef<JobKind | null>(null);
@@ -131,6 +159,9 @@ export function TutorialPage() {
   const playheadRef = useRef(0);
   const onTimeChange = useCallback((ms: number) => {
     playheadRef.current = ms;
+    // Quarter-second steps keep the timeline playhead live without re-rendering on every frame.
+    const rounded = Math.round(ms / 250) * 250;
+    setPlayheadMs((current) => (current === rounded ? current : rounded));
   }, []);
   const playhead = useCallback(() => playheadRef.current, []);
 
@@ -272,14 +303,27 @@ export function TutorialPage() {
   function guide(): ReactNode {
     if (job) {
       return (
-        <p className="banner">
-          {job.kind === "video" ? "Creating the video." : "Generating the script."} Progress is shown under the video.
-          Editing is paused until it finishes.
-        </p>
+        <GuideStrip tone="info" icon="clock" title={job.kind === "video" ? "Creating the video" : "Generating the script"}>
+          Progress is shown under the video. Editing is paused until it finishes.
+        </GuideStrip>
       );
     }
     if (!tutorial?.recordingFile) {
-      return <p className="banner warn">No recording yet. Click Record to capture the task first.</p>;
+      return (
+        <div className="empty-state">
+          <Icon name="video" className="empty-icon" />
+          <h2>Record the task first</h2>
+          <p>
+            TutorialFlow records only the browser window it opens. When you stop, the recording appears here and you can
+            generate the script.
+          </p>
+          <div className="controls">
+            <Link className="button primary" to={`/record/${id}`}>
+              Record the task
+            </Link>
+          </div>
+        </div>
+      );
     }
     if (!hasScript) {
       return (
@@ -298,68 +342,96 @@ export function TutorialPage() {
       );
     }
     const voiceLine = (
-      <span className="muted">
+      <>
         Voice: {voiceLabel}, {speedLabel} ·{" "}
         <button type="button" className="ghost small" onClick={() => setTab("voice")}>
           Change
         </button>
-      </span>
+      </>
     );
     if (videoBlocker) return <p className="banner warn">{videoBlocker}</p>;
     if (!stage.hasFinal) {
       return (
-        <div className="banner guide">
-          <div className="grow">
-            <strong>Edit the script, then create the video</strong>
-            Change any line and save. When it reads well, click Create Video. {voiceLine}
-          </div>
-        </div>
+        <GuideStrip tone="info" icon="file-text" title="Edit the script, then create the video">
+          Change any line and save. When it reads well, click Create Video. {voiceLine}
+        </GuideStrip>
       );
     }
     if (needsUpdate) {
       return (
-        <div className="banner warn guide">
-          <div className="grow">
-            <strong>You have changes that are not in the video yet</strong>
-            Click Update Video. Only changed lines are re-recorded. {voiceLine}
-          </div>
-        </div>
+        <GuideStrip tone="warn" icon="alert" title="You have changes that are not in the video yet">
+          Click Update Video. Only changed lines are re-recorded. {voiceLine}
+        </GuideStrip>
       );
     }
     return (
-      <div className="banner success guide">
-        <div className="grow">
-          <strong>Your video is ready</strong>
-          Download it, or change the script or voice and update it. {voiceLine}
-        </div>
-      </div>
+      <GuideStrip tone="success" icon="check-circle" title="Your video is ready">
+        Download it, or change the script or voice and update it. {voiceLine}
+      </GuideStrip>
     );
   }
 
-  const tabs: { id: WorkTab; label: string; count?: number | string; dirty?: boolean }[] = [
-    { id: "script", label: "Script", dirty: scriptDirty },
-    { id: "steps", label: "Steps", count: analysis?.steps.length, dirty: stepsDirty },
+  const tabs: { id: WorkTab; label: string; icon: IconName; count?: number | string; dirty?: boolean }[] = [
+    { id: "script", label: "Script", icon: "file-text", dirty: scriptDirty },
+    { id: "steps", label: "Steps", icon: "list", count: analysis?.steps.length, dirty: stepsDirty },
     {
       id: "privacy",
       label: "Privacy",
+      icon: "shield",
       count: privacy ? (privacy.enabled ? privacy.items.filter((item) => item.hidden).length : "Off") : undefined,
       dirty: privacyDirty,
     },
-    { id: "voice", label: "Voice" },
+    { id: "voice", label: "Voice", icon: "mic" },
   ];
+
+  const railSteps: RailStep[] = [
+    { id: "record", label: "Record", state: tutorial.recordingFile ? "done" : "active" },
+    {
+      id: "script",
+      label: "Generate Script",
+      state: hasScript ? "done" : tutorial.recordingFile ? "active" : "todo",
+    },
+    {
+      id: "edit",
+      label: "Edit Script & Voice",
+      state: stage.hasFinal || makingVideo ? "done" : hasScript ? "active" : "todo",
+    },
+    {
+      id: "video",
+      label: "Create Video",
+      state: makingVideo || (stage.hasFinal && needsUpdate) ? "active" : stage.hasFinal ? "done" : "todo",
+    },
+  ];
+  const railContext = job
+    ? job.message
+    : hasScript
+      ? `Voice: ${voiceLabel} · ${speedLabel}`
+      : tutorial.recordingFile
+        ? "Ready to generate the script"
+        : undefined;
+  const timelinePills = analysis
+    ? analysis.steps.map((step) => ({ id: step.id, t: step.t, label: step.title }))
+    : [];
+  const blurRegions = blurPreview.map((region) => ({ startMs: region.startMs, endMs: region.endMs }));
+  const subtitleCues = script ? script.segments.filter((segment) => segment.subtitle.trim()).length : 0;
 
   return (
     <section className="workspace">
-      <header className="workspace-header">
-        <nav className="breadcrumb" aria-label="Breadcrumb">
-          <Link to="/tutorials">Tutorials</Link>
-          <span aria-hidden="true">/</span>
-          <span aria-current="page">{tutorial.name}</span>
-        </nav>
-        <div className="workspace-title-row">
-          <EditableTitle value={tutorial.name} onSave={onRename} />
-          <StatusBadge tutorial={tutorial} />
-          <div className="workspace-actions">
+      <header className="workspace-bar">
+        <Link className="ws-back" to="/tutorials" aria-label="Back to Tutorials">
+          <Icon name="arrow-left" />
+        </Link>
+        <div className="ws-heading">
+          <p className="ws-breadcrumb">
+            Tutorials / {formatDuration(tutorial.durationMs)} · {clicks.length} clicks
+            {tutorial.sourceUrl ? ` · ${tutorial.sourceUrl}` : ""}
+          </p>
+          <div className="ws-title-row">
+            <EditableTitle value={tutorial.name} onSave={onRename} />
+            <StatusBadge tutorial={tutorial} />
+          </div>
+        </div>
+        <div className="workspace-actions">
             <Menu label="More">
               {(close) => (
                 <>
@@ -392,22 +464,9 @@ export function TutorialPage() {
             </Menu>
             {primaryAction()}
           </div>
-        </div>
-        <div className="workspace-meta">
-          <span>
-            {formatDuration(tutorial.durationMs)} · {clicks.length} clicks · {formatRelativeDate(tutorial.createdAt)}
-            {tutorial.sourceUrl ? ` · ${tutorial.sourceUrl}` : ""}
-          </span>
-          <ol className="flow" aria-label="Progress">
-            <li className="done">Record</li>
-            <li className={hasScript ? "done" : "current"}>Generate Script</li>
-            <li className={stage.hasFinal || makingVideo ? "done" : hasScript ? "current" : ""}>Edit Script</li>
-            <li className={makingVideo || (stage.hasFinal && needsUpdate) ? "current" : stage.hasFinal ? "done" : ""}>
-              Create Video
-            </li>
-          </ol>
-        </div>
       </header>
+
+      <StepRail steps={railSteps} context={railContext} ariaLabel="Tutorial progress" />
 
       {tutorial.status === "failed" && tutorial.error && !running ? (
         <p className="banner error" role="alert">
@@ -422,35 +481,68 @@ export function TutorialPage() {
 
       <div className="workspace-grid">
         <div className="player-column">
-          {stage.hasFinal && !running ? (
-            <div className="player-tabs" role="tablist" aria-label="Video">
-              <button role="tab" aria-selected={playerView === "final"} onClick={() => setPlayerView("final")}>
-                Final video
-              </button>
-              <button role="tab" aria-selected={playerView === "recording"} onClick={() => setPlayerView("recording")}>
-                Recording
-              </button>
+          <div className="panel player-card">
+            <div className="player-card-head">
+              {stage.hasFinal && !running ? (
+                <Segmented
+                  label="Video to show"
+                  value={playerView}
+                  onChange={setPlayerView}
+                  options={[
+                    { value: "final", label: "Final video" },
+                    { value: "recording", label: "Recording" },
+                  ]}
+                />
+              ) : (
+                <strong className="player-card-title">
+                  {showFinal ? "Final video" : "Recording preview"}
+                </strong>
+              )}
+              {!showFinal && tutorial.recordingFile ? (
+                <span className="player-hint">
+                  <Icon name="cursor" /> Smooth cursor
+                </span>
+              ) : null}
             </div>
-          ) : null}
-          {!tutorial.recordingFile ? (
-            <div className="preview placeholder">No recording yet.</div>
-          ) : showFinal ? (
-            <video className="final-video" src={finalVideoUrl(tutorial)} controls playsInline />
-          ) : (
-            <CursorOverlayPlayer
-              src={recordingUrl(tutorial)}
-              clicks={clicks}
-              showCursor
-              seek={seek}
-              blur={blurPreview}
-              onTimeChange={onTimeChange}
-            />
-          )}
-          {job ? <JobProgress job={job} /> : null}
-          {showFinal ? <p className="note small">The finished tutorial with voice, cursor and subtitles.</p> : null}
+            {!tutorial.recordingFile ? (
+              <div className="preview placeholder">No recording yet.</div>
+            ) : showFinal ? (
+              <video className="final-video" src={finalVideoUrl(tutorial)} controls playsInline />
+            ) : (
+              <CursorOverlayPlayer
+                src={recordingUrl(tutorial)}
+                clicks={clicks}
+                showCursor
+                seek={seek}
+                blur={blurPreview}
+                onTimeChange={onTimeChange}
+              />
+            )}
+            {analysis && tutorial.recordingFile && !showFinal ? (
+              <Timeline
+                durationMs={analysis.durationMs}
+                pills={timelinePills}
+                playheadMs={playheadMs}
+                regions={blurRegions}
+                onSeek={onSeek}
+                ariaLabel="Recording timeline"
+                track={
+                  <div className="timeline-track-row">
+                    <Icon name="mic" />
+                    <span className="grow">
+                      Narration audio track · {voiceLabel}
+                    </span>
+                  </div>
+                }
+                caption={script ? `Subtitles: ${subtitleCues} cues synced` : undefined}
+              />
+            ) : null}
+            {showFinal ? <p className="note small">The finished tutorial with voice, cursor and subtitles.</p> : null}
+            {job ? <JobProgress job={job} /> : null}
+          </div>
         </div>
 
-        <div className="panel">
+        <div className="panel editor-panel">
           <div style={{ marginBottom: hasScript || analysis ? "1rem" : 0 }}>{guide()}</div>
 
           {hasScript || analysis ? (
@@ -466,6 +558,7 @@ export function TutorialPage() {
                     aria-controls={`panel-${item.id}`}
                     onClick={() => setTab(item.id)}
                   >
+                    <Icon name={item.icon} />
                     {item.label}
                     {item.count !== undefined ? <span className="tab-count">{item.count}</span> : null}
                     {item.dirty ? <span className="dot-unsaved" title="Unsaved changes" /> : null}
@@ -480,6 +573,8 @@ export function TutorialPage() {
                     script={script}
                     outdated={stage.scriptOutdated}
                     disabled={running}
+                    durationMs={analysis?.durationMs}
+                    playhead={playhead}
                     onSaved={onSaved}
                     onDirtyChange={setScriptDirty}
                     onSeek={onSeek}

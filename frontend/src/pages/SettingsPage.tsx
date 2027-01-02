@@ -1,17 +1,22 @@
 import { useEffect, useState } from "react";
+import { Icon } from "../components/Icon";
+import { PageHeader } from "../components/PageHeader";
+import { SectionCard } from "../components/SectionCard";
 import { useToast } from "../components/Toast";
-import { deleteVoiceModel, downloadVoiceModel, getSettings, openDataFolder, saveGeminiSettings } from "../lib/api";
+import { deleteVoiceModel, downloadVoiceModel, getSettings, openDataFolder, saveGeminiSettings, saveSiteUrl } from "../lib/api";
 import { errorMessage } from "../lib/format";
 import type { AppSettings } from "../types";
 
-/** Script writer (optional Gemini key), voice model download or removal, and the data folder. */
+/** Script writer (optional Gemini key), voice model download or removal, browser and the data folder. */
 export function SettingsPage() {
   const notify = useToast();
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState("");
+  const [siteUrl, setSiteUrl] = useState("");
   const [saving, setSaving] = useState(false);
+  const [savingSite, setSavingSite] = useState(false);
   const [startingDownload, setStartingDownload] = useState(false);
   const [removingModel, setRemovingModel] = useState(false);
 
@@ -22,6 +27,7 @@ export function SettingsPage() {
       .then((loaded) => {
         setSettings(loaded);
         setModel(loaded.geminiModel);
+        setSiteUrl(loaded.lastUrl);
       })
       .catch((err) => setError(errorMessage(err, "Could not load settings")));
   }, []);
@@ -51,6 +57,21 @@ export function SettingsPage() {
       notify(errorMessage(err, "Could not save the settings"), "error");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function onSaveSite(event: React.FormEvent) {
+    event.preventDefault();
+    setSavingSite(true);
+    try {
+      const saved = await saveSiteUrl(siteUrl.trim());
+      setSettings(saved);
+      setSiteUrl(saved.lastUrl);
+      notify(saved.lastUrl ? "Default website saved" : "Default website cleared");
+    } catch (err) {
+      notify(errorMessage(err, "Could not save the website"), "error");
+    } finally {
+      setSavingSite(false);
     }
   }
 
@@ -92,19 +113,34 @@ export function SettingsPage() {
   const voiceModel = settings.voiceModel;
   const percent = Math.round(voiceModel.progress * 100);
   const modelChanged = model.trim() !== settings.geminiModel;
+  const siteChanged = siteUrl.trim() !== settings.lastUrl;
+
+  const voiceChip =
+    voiceModel.status === "ready"
+      ? { tone: "success", label: "Model ready" }
+      : voiceModel.status === "downloading"
+        ? { tone: "info", label: "Downloading" }
+        : voiceModel.status === "error"
+          ? { tone: "danger", label: "Download failed" }
+          : { tone: "neutral", label: "Not downloaded" };
 
   return (
     <section className="settings">
-      <div className="hero">
-        <div>
-          <h1>Settings</h1>
-          <p className="lede">Everything here is stored on this computer.</p>
-        </div>
-      </div>
+      <PageHeader
+        title="Settings"
+        description="Configure AI narration, local voice models, browser capture defaults, and local storage folders."
+      />
 
-      <div className="stack">
-        <div className="panel">
-          <h2>Script writing</h2>
+      <div className="settings-grid">
+        <SectionCard
+          icon="sparkles"
+          title="AI Configuration"
+          chip={
+            <span className={`status tone-${settings.geminiKeySet ? "success" : "neutral"}`}>
+              {settings.geminiKeySet ? "Gemini connected" : "Offline writer"}
+            </span>
+          }
+        >
           <p className="note">
             Generate Script uses: <strong>{settings.scriptProvider}</strong>. Without a Gemini key, scripts are written
             offline from templates. With a key, Google Gemini writes more natural wording. Only step text (step titles,
@@ -112,9 +148,16 @@ export function SettingsPage() {
           </p>
 
           {settings.geminiKeySet ? (
-            <div className="inline-field">
-              <span className="grow">A Gemini key ending in …{settings.geminiKeyHint} is saved.</span>
-              <button type="button" className="danger" disabled={saving} onClick={() => void saveGemini({ apiKey: "" }, "Gemini key removed")}>
+            <div className="key-row">
+              <span className="key-field" aria-hidden="true">
+                ••••••••••••••••••••{settings.geminiKeyHint}
+              </span>
+              <button
+                type="button"
+                className="danger small"
+                disabled={saving}
+                onClick={() => void saveGemini({ apiKey: "" }, "Gemini key removed")}
+              >
                 Remove key
               </button>
             </div>
@@ -166,12 +209,43 @@ export function SettingsPage() {
             </div>
             <span className="hint">Leave as gemini-2.5-flash unless you know you need another model.</span>
           </form>
-        </div>
 
-        <div className="panel">
-          <h2>Voice model</h2>
+          <div className="offline-row">
+            <div>
+              <strong>Offline built-in script writer</strong>
+              <small>Used automatically when no API key is configured or offline.</small>
+            </div>
+            <span className="status tone-success">Available</span>
+          </div>
+        </SectionCard>
+
+        <SectionCard
+          icon="mic"
+          title="Voice Model (Kokoro Local TTS)"
+          chip={<span className={`status tone-${voiceChip.tone}`}>{voiceChip.label}</span>}
+        >
+          {downloading ? (
+            <div className="job">
+              <div className="job-head">
+                <span className="spinner" aria-hidden="true" />
+                <span aria-live="polite">Downloading the voice model…</span>
+                <strong>{percent}%</strong>
+              </div>
+              <div
+                className="progress"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={percent}
+                aria-label="Voice model download"
+              >
+                <div style={{ width: `${Math.max(3, percent)}%` }} />
+              </div>
+            </div>
+          ) : null}
+
           {voiceModel.status === "ready" ? (
-            <p className="banner success">The voice model is downloaded. Voices work offline.</p>
+            <p className="note">The voice model is downloaded. Voices work offline, about 330 MB on disk.</p>
           ) : null}
           {voiceModel.status === "missing" && !downloading ? (
             <p className="note">
@@ -180,44 +254,92 @@ export function SettingsPage() {
             </p>
           ) : null}
           {voiceModel.status === "error" && !downloading ? <p className="banner error">{voiceModel.error}</p> : null}
-          {downloading ? (
-            <div className="job">
-              <div className="job-head">
-                <span className="spinner" aria-hidden="true" />
-                <span aria-live="polite">Downloading the voice model…</span>
-                <strong>{percent}%</strong>
-              </div>
-              <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Voice model download">
-                <div style={{ width: `${Math.max(3, percent)}%` }} />
-              </div>
-            </div>
-          ) : null}
-          {voiceModel.status !== "ready" && !downloading ? (
-            <div>
+
+          <div className="settings-actions">
+            {voiceModel.status !== "ready" && !downloading ? (
               <button type="button" className="primary" onClick={() => void onDownload()}>
+                <Icon name="download" />
                 {voiceModel.status === "error" ? "Try again" : "Download now"}
               </button>
-            </div>
-          ) : null}
-          {voiceModel.status === "ready" ? (
-            <div className="inline-field">
-              <span className="note grow">Deleting frees about 330 MB. Voices download again when next needed.</span>
+            ) : null}
+            {voiceModel.status === "ready" ? (
               <button type="button" className="danger" disabled={removingModel} onClick={() => void onDeleteModel()}>
+                <Icon name="trash" />
                 {removingModel ? "Deleting…" : "Delete voice model"}
               </button>
-            </div>
-          ) : null}
-        </div>
-
-        <div className="panel">
-          <h2>Data folder</h2>
-          <p className="note">Recordings, scripts, voices and videos are saved in:</p>
-          <div className="inline-field">
-            <code className="path grow">{settings.dataDir}</code>
-            <button type="button" onClick={() => void onOpenFolder()}>
-              Open in File Explorer
-            </button>
+            ) : null}
+            <span className="note small">
+              {voiceModel.status === "ready"
+                ? "Deleting frees about 330 MB. Voices download again when next needed."
+                : "Voices are made on this computer; no audio leaves the machine."}
+            </span>
           </div>
+        </SectionCard>
+
+        <SectionCard
+          icon="monitor"
+          title="Browser Configuration"
+          chip={
+            <span className={`status tone-${settings.browserName ? "success" : "danger"}`}>
+              {settings.browserName ? `${settings.browserName} found` : "No browser found"}
+            </span>
+          }
+        >
+          <div className="field">
+            Capture browser
+            <div className="readonly-field">
+              {settings.browserName
+                ? `Google ${settings.browserName === "Chrome" ? "Chrome" : "Microsoft Edge"} (recommended)`
+                : "Install Google Chrome or Microsoft Edge to record"}
+            </div>
+            <span className="hint">TutorialFlow opens its own window in this browser and records only that page.</span>
+          </div>
+
+          <form className="field" onSubmit={(event) => void onSaveSite(event)}>
+            Default website URL
+            <div className="inline">
+              <input
+                value={siteUrl}
+                spellCheck={false}
+                placeholder="https://example.com"
+                onChange={(event) => setSiteUrl(event.target.value)}
+              />
+              <button type="submit" className="primary" disabled={!siteChanged || savingSite}>
+                Save
+              </button>
+            </div>
+            <span className="hint">Pre-fills the address on the recording page. Leave empty to start blank.</span>
+          </form>
+        </SectionCard>
+
+        <div className="settings-two">
+          <SectionCard icon="folder" title="Storage">
+            <div className="field">
+              Data folder
+              <div className="inline">
+                <code className="path grow">{settings.dataDir}</code>
+                <button type="button" onClick={() => void onOpenFolder()}>
+                  <Icon name="folder" />
+                  Open
+                </button>
+              </div>
+              <span className="hint">Recordings, scripts, voices and videos stay on this computer.</span>
+            </div>
+          </SectionCard>
+
+          <SectionCard icon="info" title="Application Information">
+            <div className="info-row">
+              <span>Version</span>
+              <strong>
+                {settings.appVersion ? `v${settings.appVersion}` : "—"}
+                {settings.desktop ? " (Windows x64)" : " (web dev mode)"}
+              </strong>
+            </div>
+            <p className="note small">
+              TutorialFlow converts website recordings into narrated, privacy-protected MP4 tutorials using local Kokoro
+              speech synthesis and an optional Gemini script writer.
+            </p>
+          </SectionCard>
         </div>
       </div>
     </section>

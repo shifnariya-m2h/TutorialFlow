@@ -28,6 +28,7 @@ These override conflicting lines in the original PRD.
 | Recorder browser | The user's installed Google Chrome; Microsoft Edge when Chrome is missing (each has its own recorder profile). Recording inside an Electron window was rejected: Google sign-in and other sites block embedded browsers. |
 | Voice model delivery | Downloaded on first use (about 330 MB) with progress in Create Video and on the Settings page, which can also start, retry or delete it. Not bundled in the installer. |
 | Subtitle font | Noto Sans SemiBold shipped in `backend/assets/fonts/` (SIL OFL), so subtitles do not depend on Windows fonts. |
+| Landing illustration | A Lottie JSON animation (`frontend/src/assets/hero-animation.json`, built by `frontend/scripts/build-hero-animation.mjs`) played by `lottie-web`'s light SVG player. Both the player and the JSON are loaded with dynamic `import()` so they stay out of the first bundle. `prefers-reduced-motion` holds the clicked frame instead of looping. |
 
 ## Privacy
 

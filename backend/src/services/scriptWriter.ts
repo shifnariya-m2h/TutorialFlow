@@ -6,7 +6,7 @@ import {
   type Step,
 } from "../../../shared/pipelineTypes.js";
 import { getScriptProvider, mockProvider, type ScriptDraft } from "./ai/index.js";
-import { readAnalysis, readScript, writeScript } from "./artifacts.js";
+import { readAnalysis, readScript, writeAnalysis, writeScript } from "./artifacts.js";
 import { readPrivacy, redactSegments, redactText } from "./privacy.js";
 import { readTutorial } from "./storage.js";
 
@@ -124,10 +124,19 @@ function insertAddedSteps(segments: ScriptSegment[], added: Step[]) {
       subtitle: `Step 1: ${step.title}`,
       narration: step.narration?.trim() || `Next, ${lowerFirst(step.title)}.`,
     };
-    const before = result.findIndex((other) => other.kind === "outro" || (other.kind === "step" && other.t > step.t));
+    const before = result.findIndex(
+      (other) => other.kind === "outro" || ((other.kind === "step" || other.kind === "note") && other.t > step.t),
+    );
     result.splice(before === -1 ? result.length : before, 0, segment);
   }
   return result;
+}
+
+const RANK = { intro: 0, step: 1, note: 1, outro: 2 } as const;
+
+/** Time order for the script list: intro first, steps and added narrations by time, closing line last. */
+function sortSegments(segments: ScriptSegment[]): ScriptSegment[] {
+  return [...segments].sort((a, b) => a.t - b.t || RANK[a.kind] - RANK[b.kind]);
 }
 
 /**
@@ -146,13 +155,18 @@ export async function syncScriptToSteps(id: string, previous: Analysis, analysis
   const kept = script.segments.filter((segment) => segment.kind !== "step" || steps.has(segment.stepId ?? ""));
   const added = analysis.steps.filter((step) => !oldTitles.has(step.id));
   const segments = renumberStepSubtitles(
-    insertAddedSteps(kept, added).map((segment) => {
-      const step = segment.kind === "step" ? steps.get(segment.stepId ?? "") : undefined;
-      const match = segment.subtitle.match(/^(Step \d+:\s*)(.*)$/);
-      const oldTitle = step ? (oldTitles.get(step.id) ?? "") : "";
-      if (!step || !match || (match[2] !== oldTitle && match[2] !== clean(oldTitle))) return segment;
-      return { ...segment, subtitle: `${match[1]}${step.title}` };
-    }),
+    sortSegments(
+      insertAddedSteps(kept, added).map((segment) => {
+        const step = segment.kind === "step" ? steps.get(segment.stepId ?? "") : undefined;
+        if (!step) return segment;
+        // A moved step takes its line with it.
+        const moved = segment.t === step.t ? segment : { ...segment, t: step.t };
+        const match = moved.subtitle.match(/^(Step \d+:\s*)(.*)$/);
+        const oldTitle = oldTitles.get(step.id) ?? "";
+        if (!match || (match[2] !== oldTitle && match[2] !== clean(oldTitle))) return moved;
+        return { ...moved, subtitle: `${match[1]}${step.title}` };
+      }),
+    ),
   );
 
   const cleaned = privacy.enabled ? redactSegments(segments, privacy.items) : segments;
@@ -165,6 +179,73 @@ export async function syncScriptToSteps(id: string, previous: Analysis, analysis
   };
   await writeScript(id, synced);
   return synced;
+}
+
+/**
+ * Rewrites the script line of one step with the current provider. A step the user added keeps the new line as
+ * its own narration, so Rewrite Script does not undo the change.
+ */
+export async function regenerateStepLine(id: string, stepId: string): Promise<Script> {
+  const [tutorial, analysis, script] = await Promise.all([readTutorial(id), readAnalysis(id), readScript(id)]);
+  if (!tutorial) throw new Error("Tutorial not found");
+  if (!analysis) throw new Error("Analyse the video before generating a script.");
+  if (!script) throw new Error("Generate the script first.");
+  const step = analysis.steps.find((candidate) => candidate.id === stepId);
+  if (!step) throw new Error("That step no longer exists.");
+  const segment = script.segments.find((candidate) => candidate.kind === "step" && candidate.stepId === stepId);
+  if (!segment) throw new Error("That step has no script line yet. Use Rewrite Script first.");
+
+  const privacy = await readPrivacy(id);
+  const clean = (value: string) => (privacy.enabled ? redactText(value, privacy.items) : value);
+  const steps = analysis.steps.map((candidate) => ({
+    ...candidate,
+    title: clean(candidate.title),
+    page: clean(candidate.page),
+    fields: candidate.fields.map(clean),
+    target: clean(candidate.target),
+    destination: clean(candidate.destination),
+  }));
+  const request = {
+    goal: clean(tutorialGoal(tutorial.name, steps)),
+    steps: steps.map(({ id: candidateId, kind, title, page, fields, target, destination, uncertain }) => ({
+      id: candidateId,
+      kind,
+      title,
+      page,
+      fields,
+      target,
+      destination,
+      uncertain,
+    })),
+  };
+
+  const provider = await getScriptProvider();
+  const draft = await provider.write(request);
+  const line =
+    draft.steps.find((candidate) => candidate.id === stepId)?.narration.trim() ||
+    (await mockProvider.write(request)).steps.find((candidate) => candidate.id === stepId)?.narration.trim() ||
+    "";
+  if (!line) throw new Error("The script writer returned nothing for that step.");
+
+  const narration = clean(line);
+  const saved: Script = {
+    ...script,
+    segments: script.segments.map((candidate) =>
+      candidate.id === segment.id ? { ...candidate, narration } : candidate,
+    ),
+    approved: false,
+    approvedAt: null,
+    updatedAt: new Date().toISOString(),
+  };
+  await writeScript(id, saved);
+  if (step.narration) {
+    // Added steps store their own line; keep it in step with the script.
+    await writeAnalysis(id, {
+      ...analysis,
+      steps: analysis.steps.map((candidate) => (candidate.id === stepId ? { ...candidate, narration } : candidate)),
+    });
+  }
+  return saved;
 }
 
 export async function approveScript(id: string): Promise<Script> {

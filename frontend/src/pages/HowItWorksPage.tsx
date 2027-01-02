@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { PageHeader } from "../components/PageHeader";
 
 const STEPS = [
   { title: "Record", text: "Name your tutorial, open the website and do the task once." },
@@ -27,28 +28,32 @@ const TIPS = [
 export function HowItWorksPage() {
   return (
     <section className="how">
-      <div className="hero">
-        <div>
-          <h1>How it works</h1>
-          <p className="lede">Four steps from a recording to a finished video.</p>
-        </div>
-        <Link className="button primary" to="/tutorials">
-          Go to Tutorials
-        </Link>
-      </div>
+      <PageHeader
+        title="How it works"
+        description="Four steps from a recording to a finished video."
+        actions={
+          <Link className="button primary" to="/tutorials">
+            Go to Tutorials
+          </Link>
+        }
+      />
 
-      <ol className="how-steps">
-        {STEPS.map((step, i) => (
-          <li key={step.title} className="panel">
-            <span className="how-number">{i + 1}</span>
-            <h2>{step.title}</h2>
-            <p>{step.text}</p>
+      <ol className="landing-step-list how-steps">
+        {STEPS.map((step, index) => (
+          <li key={step.title} className="landing-step">
+            <span className="landing-step-number" aria-hidden="true">
+              {index + 1}
+            </span>
+            <div className="grow">
+              <h3>{step.title}</h3>
+              <p>{step.text}</p>
+            </div>
           </li>
         ))}
       </ol>
 
       <div className="how-columns">
-        <div className="panel">
+        <div className="panel section-card">
           <h2>Good to know</h2>
           <ul>
             {GOOD_TO_KNOW.map((item) => (
@@ -56,7 +61,7 @@ export function HowItWorksPage() {
             ))}
           </ul>
         </div>
-        <div className="panel">
+        <div className="panel section-card">
           <h2>Tips</h2>
           <ul>
             {TIPS.map((item) => (

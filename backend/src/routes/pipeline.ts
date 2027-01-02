@@ -14,9 +14,9 @@ import {
 } from "../services/artifacts.js";
 import { jobFor, startJob } from "../services/jobs.js";
 import { renderFinalVideo } from "../services/render/finalRenderer.js";
-import { createVideo, prepareScript } from "../services/pipelineTasks.js";
-import { privacyView, savePrivacy } from "../services/privacy.js";
-import { approveScript, generateScript, syncScriptToSteps } from "../services/scriptWriter.js";
+import { createVideo, prepareScript, STAGE_COUNTS } from "../services/pipelineTasks.js";
+import { privacyView, readPrivacy, redactText, savePrivacy } from "../services/privacy.js";
+import { approveScript, generateScript, regenerateStepLine, syncScriptToSteps } from "../services/scriptWriter.js";
 import { updateTutorial } from "../services/storage.js";
 import { assertVoice, generateVoice, regenerateSegment } from "../services/voice.js";
 import { checkId, handle, HttpError, sendMedia } from "./http.js";
@@ -34,10 +34,16 @@ pipelineRouter.post(
     const tutorial = await requireIdle(req.params.id);
     const mode: ScriptMode = req.body?.mode === "rewrite" ? "rewrite" : "full";
     const analyses = mode === "full" || !(await readAnalysis(tutorial.id));
-    await startJob(tutorial.id, "script", analyses ? "analysing" : "processing", async (report) => {
-      await prepareScript(tutorial.id, mode, report);
-      return "script_ready";
-    });
+    await startJob(
+      tutorial.id,
+      "script",
+      analyses ? "analysing" : "processing",
+      async (report) => {
+        await prepareScript(tutorial.id, mode, report);
+        return "script_ready";
+      },
+      STAGE_COUNTS.script,
+    );
     res.status(202).json(await tutorialView(await requireTutorial(tutorial.id)));
   }),
 );
@@ -59,10 +65,16 @@ pipelineRouter.post(
     const voice = String(req.body?.voice || track?.voice || DEFAULT_VOICE);
     const speed = Number(req.body?.speed ?? track?.speed ?? 1);
     assertVoice(voice, speed);
-    await startJob(tutorial.id, "video", "processing", async (report) => {
-      await createVideo(tutorial.id, voice, speed, report);
-      return "completed";
-    });
+    await startJob(
+      tutorial.id,
+      "video",
+      "processing",
+      async (report) => {
+        await createVideo(tutorial.id, voice, speed, report);
+        return "completed";
+      },
+      STAGE_COUNTS.video,
+    );
     res.status(202).json(await tutorialView(await requireTutorial(tutorial.id)));
   }),
 );
@@ -75,6 +87,19 @@ async function requireIdle(id: string) {
 }
 
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
+
+/** New step ids share the "added-" prefix: they were made in the editor, not found by analysis. */
+const newStepId = () => `added-${randomUUID().slice(0, 8)}`;
+
+/** A step ends where the next one starts (used to bound splitting and the timeline). */
+function withEndTimes(steps: Step[], durationMs: number): Step[] {
+  return steps.map((step, index) => ({ ...step, endT: steps[index + 1]?.t ?? durationMs }));
+}
+
+/** Keeps a step list in time order; equal times keep the order they came in. */
+function sortSteps(steps: Step[]): Step[] {
+  return [...steps].sort((a, b) => a.t - b.t);
+}
 
 // ---- Analysis -------------------------------------------------------------
 
@@ -131,15 +156,18 @@ pipelineRouter.put(
 
     const byId = new Map(analysis.steps.map((step) => [step.id, step]));
     const kept = analysis.steps.filter((step) => edits.some((edit) => edit.id === step.id));
-    const steps = kept.map((step, i) => {
+    const edited = kept.map((step) => {
       const edit = edits.find((candidate) => candidate.id === step.id)!;
+      const rawT = Number(edit.t);
+      const t = Number.isFinite(rawT) ? Math.max(0, Math.min(analysis.durationMs, Math.round(rawT))) : step.t;
       return {
         ...byId.get(step.id)!,
         title: text(edit.title, 120) || step.title,
         uncertain: Boolean(edit.uncertain),
-        endT: kept[i + 1]?.t ?? analysis.durationMs,
+        t,
       };
     });
+    const steps = withEndTimes(sortSteps(edited), analysis.durationMs);
     const saved = { ...analysis, steps, updatedAt: new Date().toISOString() };
     await writeAnalysis(tutorial.id, saved);
     const script = await syncScriptToSteps(tutorial.id, analysis, saved);
@@ -185,7 +213,121 @@ pipelineRouter.post(
   }),
 );
 
+/** Copies a step (and its script line) right after itself. Saved at once. */
+pipelineRouter.post(
+  "/:id/analysis/steps/:stepId/duplicate",
+  handle(async (req, res) => {
+    const tutorial = await requireIdle(req.params.id);
+    const analysis = await readAnalysis(tutorial.id);
+    if (!analysis) throw new HttpError(404, "This video has not been analysed yet.");
+    const index = analysis.steps.findIndex((step) => step.id === req.params.stepId);
+    if (index === -1) throw new HttpError(404, "That step no longer exists.");
+    const source = analysis.steps[index];
+    const copy: Step = {
+      ...source,
+      id: newStepId(),
+      title: `${source.title} (copy)`.slice(0, 120),
+      uncertain: false,
+      activityIds: [],
+    };
+    const raw = [...analysis.steps];
+    raw.splice(index + 1, 0, copy);
+    const steps = withEndTimes(raw, analysis.durationMs);
+    const saved = { ...analysis, steps, updatedAt: new Date().toISOString() };
+    await writeAnalysis(tutorial.id, saved);
+    const script = await syncScriptToSteps(tutorial.id, analysis, saved);
+    await updateTutorial(tutorial.id, { status: script ? "script_ready" : "analysed", error: null });
+    res.status(201).json({ step: steps.find((step) => step.id === copy.id), scriptUpdated: Boolean(script) });
+  }),
+);
+
+/** Splits a step at a time inside it: the first half keeps the step, the second half is a new step. */
+pipelineRouter.post(
+  "/:id/analysis/steps/:stepId/split",
+  handle(async (req, res) => {
+    const tutorial = await requireIdle(req.params.id);
+    const analysis = await readAnalysis(tutorial.id);
+    if (!analysis) throw new HttpError(404, "This video has not been analysed yet.");
+    const index = analysis.steps.findIndex((step) => step.id === req.params.stepId);
+    if (index === -1) throw new HttpError(404, "That step no longer exists.");
+    const source = analysis.steps[index];
+    const at = Math.round(Number(req.body?.t));
+    if (!Number.isFinite(at) || at <= source.t || at >= source.endT) {
+      throw new HttpError(400, "Pick a time inside the step.");
+    }
+    const second: Step = {
+      ...source,
+      id: newStepId(),
+      t: at,
+      title: `${source.title} (2)`.slice(0, 120),
+      uncertain: false,
+      activityIds: [],
+      narration: "",
+    };
+    const raw = [...analysis.steps];
+    raw.splice(index + 1, 0, second);
+    const steps = withEndTimes(raw, analysis.durationMs);
+    const saved = { ...analysis, steps, updatedAt: new Date().toISOString() };
+    await writeAnalysis(tutorial.id, saved);
+    const script = await syncScriptToSteps(tutorial.id, analysis, saved);
+    await updateTutorial(tutorial.id, { status: script ? "script_ready" : "analysed", error: null });
+    res.status(201).json({ step: steps.find((step) => step.id === second.id), scriptUpdated: Boolean(script) });
+  }),
+);
+
+/** Rewrites the script line of one step (not the whole script). */
+pipelineRouter.post(
+  "/:id/steps/:stepId/regenerate",
+  handle(async (req, res) => {
+    const tutorial = await requireIdle(req.params.id);
+    const script = await regenerateStepLine(tutorial.id, req.params.stepId);
+    await updateTutorial(tutorial.id, { status: "script_ready", error: null });
+    res.json(script);
+  }),
+);
+
 // ---- Script ---------------------------------------------------------------
+
+/** Adds a narration line of its own (no step) at a chosen time. Saved at once. */
+pipelineRouter.post(
+  "/:id/script/segments",
+  handle(async (req, res) => {
+    const tutorial = await requireIdle(req.params.id);
+    const [script, analysis, privacy] = await Promise.all([
+      readScript(tutorial.id),
+      readAnalysis(tutorial.id),
+      readPrivacy(tutorial.id),
+    ]);
+    if (!script) throw new HttpError(404, "Generate the script first.");
+    const durationMs = analysis?.durationMs ?? tutorial.durationMs;
+    const t = Math.round(Number(req.body?.t));
+    if (!Number.isFinite(t) || t < 0 || t > durationMs) throw new HttpError(400, "Pick a time within the recording.");
+    const narration = text(req.body?.narration, 1200);
+    if (!narration) throw new HttpError(400, "Write what the voice should say.");
+    const clean = (value: string) => (privacy.enabled ? redactText(value, privacy.items) : value);
+    const segment: Script["segments"][number] = {
+      id: `note-${randomUUID().slice(0, 8)}`,
+      kind: "note",
+      stepId: null,
+      t,
+      subtitle: clean(text(req.body?.subtitle, 120)),
+      narration: clean(narration),
+    };
+    const segments = [...script.segments];
+    const before = segments.findIndex((other) => other.kind === "outro" || (other.kind !== "intro" && other.t > t));
+    segments.splice(before === -1 ? segments.length : before, 0, segment);
+    const saved: Script = {
+      ...script,
+      segments,
+      approved: false,
+      approvedAt: null,
+      updatedAt: new Date().toISOString(),
+    };
+    await writeScript(tutorial.id, saved);
+    await updateTutorial(tutorial.id, { status: "script_ready", error: null });
+    res.status(201).json(saved);
+  }),
+);
 
 pipelineRouter.post(
   "/:id/script/generate",

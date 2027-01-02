@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { Icon } from "../components/Icon";
+import { PageHeader } from "../components/PageHeader";
 import { useToast } from "../components/Toast";
 import { TutorialList, TutorialListSkeleton } from "../components/TutorialList";
 import { useNewTutorial } from "../hooks/useNewTutorial";
@@ -65,19 +67,21 @@ export function DashboardPage() {
 
   return (
     <section>
-      <div className="hero">
-        <div>
-          <h1>Tutorials</h1>
-          <p className="lede">
-            Record any website. TutorialFlow finds the steps and writes a script for you to edit, then adds a
-            natural voice, a smooth cursor and step subtitles. <Link to="/how-it-works">How it works</Link>
-          </p>
-        </div>
-        <button className="primary" onClick={() => void onNewTutorial()} disabled={creating}>
-          {creating ? <span className="spinner" aria-hidden="true" /> : <span aria-hidden="true">＋</span>}
-          New Tutorial
-        </button>
-      </div>
+      <PageHeader
+        title="Tutorials"
+        description={
+          <>
+            Record any website. TutorialFlow finds the steps and writes a script for you to edit, then adds a natural
+            voice, a smooth cursor and step subtitles. <Link to="/how-it-works">How it works</Link>
+          </>
+        }
+        actions={
+          <button className="primary" onClick={() => void onNewTutorial()} disabled={creating}>
+            {creating ? <span className="spinner" aria-hidden="true" /> : <Icon name="plus" />}
+            New Tutorial
+          </button>
+        }
+      />
 
       {error ? <p className="banner error">{error}</p> : null}
 

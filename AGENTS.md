@@ -105,7 +105,7 @@ npx tsx scripts/run-analysis.ts <id>    # analysis only, prints frames/activitie
 | Folders, browser detection (Chrome, then Edge) | `backend/src/config.ts` |
 | Electron window, backend process, menu, quit handling, key encryption | `desktop/main.mjs` |
 | Desktop build / installer | `desktop/build.mjs`, `desktop/electron-builder.yml` |
-| Design tokens, all styles | `frontend/src/index.css` (CSS variables at the top) |
+| Design tokens, all styles | `frontend/src/styles/` (`index.css` imports them; tokens in `tokens.css`) |
 | Toasts, menus, status badge, inline rename | `frontend/src/components/` (`Toast.tsx`, `Menu.tsx`, `StatusBadge.tsx`, `EditableTitle.tsx`); status tone / next-step text in `lib/status.ts` |
 | Brand / header | `frontend/src/components/Layout.tsx`, `frontend/index.html` |
 | Step / script / privacy / voice editors | `frontend/src/components/editors/` |

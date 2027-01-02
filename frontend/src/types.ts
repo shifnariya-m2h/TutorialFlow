@@ -15,6 +15,7 @@ export type {
   ScriptSegment,
   Stage,
   Step,
+  StepKind,
   VoiceModelState,
   VoiceOption,
   VoiceState,

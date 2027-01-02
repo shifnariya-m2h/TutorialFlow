@@ -25,12 +25,28 @@ function findBrowser(): { path: string; name: "Chrome" | "Edge" } | null {
   return candidates.find((candidate) => fs.existsSync(candidate.path)) ?? null;
 }
 
+/** Desktop passes its own version; in web dev mode read it from the repo's package.json. */
+function findAppVersion(): string {
+  const fromShell = process.env.TUTORIALFLOW_APP_VERSION?.trim();
+  if (fromShell) return fromShell;
+  for (const file of [path.join(rootDir, "..", "package.json"), path.join(rootDir, "package.json")]) {
+    try {
+      const version = (JSON.parse(fs.readFileSync(file, "utf8")) as { version?: unknown }).version;
+      if (typeof version === "string" && version) return version;
+    } catch {
+      // Try the next location.
+    }
+  }
+  return "";
+}
+
 const dataDir = process.env.TUTORIALFLOW_DATA_DIR?.trim() || path.join(rootDir, "data");
 const port = Number(process.env.PORT || 3001);
 const browser = findBrowser();
 
 export const config = {
   desktop,
+  appVersion: findAppVersion(),
   port,
   /** Local only: the API drives a browser and reads recordings, so it must not be reachable from the network. */
   host: "127.0.0.1",

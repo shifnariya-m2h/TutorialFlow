@@ -1,0 +1,53 @@
+/* ---- Narrow windows: stack columns, drop sticky ---- */
+
+@media (max-width: 1024px) {
+  .workspace-grid,
+  .record-grid,
+  .how-columns,
+  .landing-hero,
+  .landing-sample {
+    grid-template-columns: 1fr;
+  }
+
+  .player-column {
+    position: static;
+  }
+
+  .ws-title-row {
+    flex-wrap: wrap;
+  }
+
+  .workspace-actions {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .topbar,
+  .tutorial-list li,
+  .list-toolbar,
+  .workspace-bar {
+    flex-wrap: wrap;
+  }
+
+  .tutorial-next {
+    text-align: left;
+  }
+
+  .topbar {
+    height: auto;
+    padding: 0.6rem 1rem;
+  }
+
+  .page {
+    padding: 1rem 1rem 2.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
